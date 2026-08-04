@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Michael Ottiger</title>
+<meta name="description" content="Michael Ottiger &mdash; personal site">
+<link rel="stylesheet" href="style.css">
+<script>
+  (function () {
+    var saved = localStorage.getItem("theme");
+    if (saved) document.documentElement.setAttribute("data-theme", saved);
+  })();
+</script>
+</head>
+<body>
+
+<div class="bg-blobs" aria-hidden="true">
+  <span></span>
+  <span></span>
+  <span></span>
+</div>
+
+<button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">&#9789;</button>
+
+<main class="wrap">
+
+  <section class="intro">
+    <div class="avatar" aria-hidden="true">MO</div>
+    <h1>MICHAEL OTTIGER</h1>
+    <p class="bio">
+      Placeholder bio &mdash; write one or two sentences about who you are,
+      what you work on, and what you're into. Keep it short.
+    </p>
+    <ul class="social">
+      <li><a href="mailto:mcottiger@gmail.com">Email</a></li>
+      <li><a href="https://github.com/" target="_blank" rel="noopener">GitHub</a></li>
+      <li><a href="https://linkedin.com/" target="_blank" rel="noopener">LinkedIn</a></li>
+    </ul>
+  </section>
+
+  <section class="projects">
+    <h2>Projects</h2>
+    <ul class="project-list">
+      <li class="project">
+        <a href="#" target="_blank" rel="noopener" class="project-title">Project One &rarr;</a>
+        <p>Placeholder description of project one. What it does, and what you built it with.</p>
+      </li>
+      <li class="project">
+        <a href="#" target="_blank" rel="noopener" class="project-title">Project Two &rarr;</a>
+        <p>Placeholder description of project two. What it does, and what you built it with.</p>
+      </li>
+      <li class="project">
+        <a href="#" target="_blank" rel="noopener" class="project-title">Project Three &rarr;</a>
+        <p>Placeholder description of project three. What it does, and what you built it with.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="contact">
+    <h2>Contact</h2>
+    <form id="contact-form" action="https://formspree.io/f/YOUR_FORM_ID" method="POST">
+      <label for="name">Name</label>
+      <input type="text" id="name" name="name" required>
+
+      <label for="email">Email</label>
+      <input type="email" id="email" name="_replyto" required>
+
+      <label for="message">Message</label>
+      <textarea id="message" name="message" rows="5" required></textarea>
+
+      <button type="submit">Send</button>
+      <p id="form-status" class="form-status" role="status"></p>
+    </form>
+  </section>
+
+  <footer>
+    <p>&copy; <span id="year"></span> Michael Ottiger</p>
+  </footer>
+
+</main>
+
+<script src="script.js"></script>
+</body>
+</html>
