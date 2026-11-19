@@ -510,6 +510,10 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .look-calm .name-menu ul { gap: 1.5rem; }
 .look-calm .now { max-width: none; white-space: nowrap; }
 
+/* The project names are carved out of the ink by the shader, so the text on
+   top is made see-through (it stays for clicking, keyboard focus and screen readers). */
+.ink-labels .labels a { color: transparent; }
+
 /* ---------- Load-in ---------- */
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .block { animation: rise 0.9s var(--ease) both; }

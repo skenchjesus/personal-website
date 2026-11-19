@@ -96,8 +96,9 @@ const I_DROP = 22;    // 4  the falling drop in the intro
 const I_MARGIN = 26;  // 10 spots in the page margins (inner pages)
 const MAX_SHAPES = 36;
 
-// ---- Three "looks" for the ink. Pick one here, or try another by adding
-// ?look=splatter (or ?look=calm) to the end of the page address.
+// ---- Three "looks" for the ink. "calm" is the default (change it in LOOK_NAME
+// below). Try another by adding ?look=classic or ?look=splatter to the end of
+// the page address.
 //   classic  = soft, rounded blobs with a mild rough edge and loose, gooey
 //              necks (the look of the earlier SVG-filter version)
 //   splatter = hairier, torn dry-brush edges with tighter necks (closer to
@@ -119,7 +120,7 @@ const LOOKS = {
   calm:     { k: 14, k2: 14, split: 6, wobble: 0,    low: 0, mid: 0, grain: 0,   dry: 0,   speed: 0.55, boil: false, spots: false, pointer: false, harm: 0.085 },
 };
 const lookParam = new URLSearchParams(location.search).get("look");
-const LOOK_NAME = LOOKS[lookParam] ? lookParam : "classic";
+const LOOK_NAME = LOOKS[lookParam] ? lookParam : "calm"; // calm is the default look
 const LOOK = LOOKS[LOOK_NAME];
 root.classList.add("look-" + LOOK_NAME);
 
@@ -143,6 +144,8 @@ uniform float uSplit;            // shapes before this index use uK; the rest us
 uniform vec4 uA;                 // roughness: wobble, low, mid, grain
 uniform float uDry;              // roughness: fine dry-brush nicks
 uniform float uHarm;             // smooth, convex shape change (0 = off)
+uniform sampler2D uText;         // the project names, drawn into a texture (6 tiles)
+uniform float uTA[6];            // how visible each cell's name is (0..1); slot 0 unused
 uniform vec3 uInk;
 varying vec2 vUv;
 
@@ -195,18 +198,43 @@ void main() {
   // apart the neck thins and pinches off.
   float sumBig = 0.0;
   float sumSmall = 0.0;
+  float textCov = 0.0; // how much of this pixel is a letter carved out of a cell
   for (int i = 0; i < ${MAX_SHAPES}; i++) {
     vec4 s = uS[i];
     if (s.z <= 0.0) continue;
     if (length(p - s.xy) - s.z > 90.0) continue; // too far to matter: skip the noise and exp
     float d = inkDist(s, p);
+    // The page names are carved out of the cells themselves. The lookup moves and
+    // scales with the cell (so the name belongs to that pebble) but the letters
+    // are never bent, which keeps them readable.
+    if (i >= 1 && i <= 5 && uTA[i] > 0.0) {
+      vec2 qq = p - s.xy;
+      float unit = 1.0 / (s.z * 2.82);              // one CSS pixel, in tile coordinates
+      vec2 tuv = qq * unit + 0.5;                   // 0..1 across this cell's 96px tile (at base size)
+      if (tuv.x > 0.0 && tuv.x < 1.0 && tuv.y > 0.0 && tuv.y < 1.0) {
+        float idx = float(i - 1);
+        float col = mod(idx, 3.0);
+        float row = floor(idx / 3.0);
+        vec2 base = vec2(col, row);
+        // average four nearby samples (about a screen pixel apart): a cheap, smooth
+        // downscale that keeps thin strokes from breaking up
+        float o = 0.32 * unit;
+        float ta = 0.25 * (
+          texture2D(uText, (base + tuv + vec2( o,  o)) / vec2(3.0, 2.0)).a +
+          texture2D(uText, (base + tuv + vec2(-o,  o)) / vec2(3.0, 2.0)).a +
+          texture2D(uText, (base + tuv + vec2( o, -o)) / vec2(3.0, 2.0)).a +
+          texture2D(uText, (base + tuv + vec2(-o, -o)) / vec2(3.0, 2.0)).a);
+        ta = smoothstep(0.22, 0.78, ta);            // firm up the edges so letters look crisp
+        textCov = max(textCov, ta * uTA[i]);
+      }
+    }
     if (float(i) < uSplit) sumBig += exp(-d / uK);
     else sumSmall += exp(-d / uK2);
   }
   float fieldBig = -uK * log(max(sumBig, 1e-6));
   float fieldSmall = -uK2 * log(max(sumSmall, 1e-6));
   float field = min(fieldBig, fieldSmall);
-  float a = 1.0 - smoothstep(-0.7, 0.7, field); // anti-aliased edge
+  float a = (1.0 - smoothstep(-0.7, 0.7, field)) * (1.0 - clamp(textCov, 0.0, 1.0)); // anti-aliased edge, letters carved out
   gl_FragColor = vec4(uInk * a, a);             // premultiplied alpha
 }`;
 
@@ -216,6 +244,7 @@ class InkCanvas {
     this.w = 1;
     this.h = 1;
     this.res = 1; // drawing-buffer pixels per CSS pixel
+    this.ta = new Float32Array(6); // how visible each cell's name is
     this.gl = canvas.getContext("webgl", {
       alpha: true,
       premultipliedAlpha: true,
@@ -258,7 +287,7 @@ class InkCanvas {
     const U = (name) => gl.getUniformLocation(prog, name);
     this.u = {
       res: U("uRes"), s: U("uS"), step: U("uStep"), time: U("uTime"),
-      k: U("uK"), k2: U("uK2"), split: U("uSplit"), a: U("uA"), dry: U("uDry"), harm: U("uHarm"), ink: U("uInk"),
+      k: U("uK"), k2: U("uK2"), split: U("uSplit"), a: U("uA"), dry: U("uDry"), harm: U("uHarm"), ink: U("uInk"), text: U("uText"), ta: U("uTA"),
     };
     gl.uniform1f(this.u.k, LOOK.k);
     gl.uniform1f(this.u.k2, LOOK.k2);
@@ -266,8 +295,28 @@ class InkCanvas {
     gl.uniform4f(this.u.a, LOOK.wobble, LOOK.low, LOOK.mid, LOOK.grain);
     gl.uniform1f(this.u.dry, LOOK.dry);
     gl.uniform1f(this.u.harm, LOOK.harm || 0);
+    // a 1x1 empty texture to start with; setLabels() swaps in the real one
+    this.tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.uniform1i(this.u.text, 0);
     gl.uniform3fv(this.u.ink, INK_RGB);
     gl.clearColor(0, 0, 0, 0);
+  }
+
+  // upload the canvas holding the project names (see drawLabelAtlas)
+  setLabels(source) {
+    const gl = this.gl;
+    if (!gl) return;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
   }
 
   setInk(rgb) {
@@ -298,6 +347,7 @@ class InkCanvas {
     if (gl) {
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform4fv(this.u.s, data);
+      gl.uniform1fv(this.u.ta, this.ta);
       gl.uniform1f(this.u.step, step);
       gl.uniform1f(this.u.time, time);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -322,6 +372,53 @@ function makeCanvas(className) {
   c.className = className;
   c.setAttribute("aria-hidden", "true");
   return c;
+}
+
+// Draw the project names into one canvas, as six 96px tiles (3 across, 2 down),
+// so the shader can carve each name out of its cell. Text is drawn at 3x for
+// sharpness. Long names split onto two lines.
+function drawLabelAtlas(texts) {
+  const SC = 4; // draw the text at 4x so there's plenty of detail to sample from
+  const TILE = 96 * SC;
+  const cv = document.createElement("canvas");
+  cv.width = TILE * 3;
+  cv.height = TILE * 2;
+  const c = cv.getContext("2d");
+  const calm = LOOK_NAME === "calm";
+  const size = (calm ? 9.4 : 10.4) * SC;
+  const track = (calm ? 0.08 : 0.02) * size; // letter spacing
+  c.font = `600 ${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+  c.fillStyle = "#fff";
+  c.textBaseline = "middle";
+  const widthOf = (str) => [...str].reduce((w, ch) => w + c.measureText(ch).width + track, -track);
+  const maxW = 50 * SC;
+  texts.slice(0, 5).forEach((raw, i) => {
+    const text = calm ? raw.toUpperCase() : raw;
+    let lines = [text];
+    if (widthOf(text) > maxW && text.includes(" ")) {
+      const words = text.split(" ");
+      let best = null;
+      for (let k = 1; k < words.length; k++) {
+        const a = words.slice(0, k).join(" ");
+        const b = words.slice(k).join(" ");
+        const m = Math.max(widthOf(a), widthOf(b));
+        if (!best || m < best.m) best = { a, b, m };
+      }
+      lines = [best.a, best.b];
+    }
+    const cx = (i % 3) * TILE + TILE / 2;
+    const cy = Math.floor(i / 3) * TILE + TILE / 2;
+    const lineH = size * 1.25;
+    lines.forEach((ln, j) => {
+      let x = cx - widthOf(ln) / 2;
+      const y = cy + (j - (lines.length - 1) / 2) * lineH;
+      for (const ch of ln) {
+        c.fillText(ch, x, y);
+        x += c.measureText(ch).width + track;
+      }
+    });
+  });
+  return cv;
 }
 
 // write one shape into a data array
@@ -556,6 +653,15 @@ const fieldCanvas = makeCanvas("ink-field");
 document.body.appendChild(fieldCanvas);
 const field = new InkCanvas(fieldCanvas);
 const fieldData = new Float32Array(MAX_SHAPES * 4);
+// The page names are carved out of the cells inside the shader. (If WebGL isn't
+// available, the plain text on top stays visible instead.)
+if (field.gl) {
+  root.classList.add("ink-labels");
+  field.setLabels(drawLabelAtlas(PROJECTS.map((p) => p.name)));
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => field.setLabels(drawLabelAtlas(PROJECTS.map((p) => p.name))));
+  }
+}
 let W = 1;
 let H = 1;
 let resScale = 0;   // the drawing-buffer scale in use right now (0 = not chosen yet)
@@ -912,6 +1018,7 @@ function frame(now) {
     }
     if (now < c.start + c.dur) cellsMoving = true;
     c.p = p;
+    field.ta[1 + i] = smoothstep(0.6, 0.95, p); // the name appears once the cell has mostly separated
     hoverScale[i] += ((hoveredCell === i ? 1.1 : 1) - hoverScale[i]) * smooth(14);
     // parked cells (p near 0) shrink to nothing so they don't fatten the orb they hide in
     const grow = clamp01(p / 0.14);
