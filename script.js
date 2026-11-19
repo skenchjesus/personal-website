@@ -1,22 +1,94 @@
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const root = document.documentElement;
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+// =====================================================================
+// EASY SETTINGS: edit these
+// =====================================================================
+// The "now" line shown on the landing page and in every footer.
+//   doing:    what you're up to right now
+//   city:     where you are (shown next to your local time)
+//   timeZone: your time zone, like "America/New_York" or "Europe/London"
+//             (leave as undefined to show each visitor's own clock instead)
+const NOW = { doing: "building nibble", city: "your city", timeZone: undefined };
 
 // ---------- Footer year ----------
 document.querySelectorAll("[data-year]").forEach((el) => {
   el.textContent = new Date().getFullYear();
 });
 
+// ---------- "Now" line: what you're doing + your local time ----------
+const nowEls = document.querySelectorAll("[data-now]");
+function updateNow() {
+  let time = "";
+  try {
+    time = new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: NOW.timeZone,
+    }).format(new Date()).toLowerCase();
+  } catch (e) {} // an invalid time zone name just hides the time
+  const text = [NOW.doing, time, NOW.city].filter(Boolean).join(" · ");
+  nowEls.forEach((el) => {
+    el.innerHTML = `<span class="now-dot"></span>${text}`;
+  });
+}
+updateNow();
+setInterval(updateNow, 20000);
+
+// ---------- Light / dark mode ----------
+// Dark mode flips the page to black and the ink to white (see the CSS
+// variables). The choice is remembered, and it starts from the system setting.
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+let theme = root.dataset.theme || (darkQuery.matches ? "dark" : "light");
+root.dataset.theme = theme;
+
+const toggle = document.createElement("button");
+toggle.className = "theme-toggle";
+toggle.type = "button";
+document.body.appendChild(toggle);
+
+const inkCanvases = []; // every ink canvas, so a theme change can recolor them
+let INK_RGB = [10 / 255, 10 / 255, 12 / 255];
+
+function readInkColor() {
+  const hex = getComputedStyle(root).getPropertyValue("--accent").trim().replace("#", "");
+  if (hex.length === 6) {
+    INK_RGB = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  }
+}
+
+function applyTheme(next, save) {
+  theme = next;
+  root.dataset.theme = next;
+  if (save) { try { localStorage.setItem("theme", next); } catch (e) {} }
+  toggle.textContent = next === "dark" ? "light" : "dark";
+  toggle.setAttribute("aria-label", `Switch to ${next === "dark" ? "light" : "dark"} mode`);
+  readInkColor();
+  inkCanvases.forEach((c) => c.setInk(INK_RGB));
+}
+toggle.addEventListener("click", () => applyTheme(theme === "dark" ? "light" : "dark", true));
+
 // =====================================================================
 // INK, DRAWN ON THE GPU (WebGL)
-// All the black ink (the orb, the page cells, the drifting spots) is drawn
-// by one small fragment shader per canvas. For every pixel the shader asks
-// "how far am I from each ink circle?", blends those distances together
-// (so nearby circles melt into one another and stretch apart with a neck, like
-// cells dividing), roughens the edge with noise (wet, ragged ink), and
-// redraws the fine edge noise ~9 times a second (the hand-drawn "boil").
-// Doing this per pixel on the graphics chip is what makes it smooth. The same
-// effect built from page elements + SVG filters ran on the CPU and was slow.
+// All the black ink (the orb, the page cells, the drifting spots, the cursor
+// trail, the dropped blots, the project-card hover) is drawn by one small
+// fragment shader. For every pixel the shader asks "how far am I from each
+// ink circle?", blends those distances together (so nearby circles melt into
+// one another and stretch apart with a neck, like cells dividing), roughens
+// the edge with noise (wet, ragged ink), and redraws the fine edge noise ~9
+// times a second (the hand-drawn "boil"). Doing this per pixel on the
+// graphics chip is what keeps it smooth.
 // =====================================================================
-const MAX_SHAPES = 17; // orb + 5 cells + 11 spots
+
+// Slots in the shape list. Each shape is [x, y, radius, seed]; radius 0 = unused.
+const I_ORB = 0;      // 1  the mother orb
+const I_CELL = 1;     // 5  page cells
+const I_SPOT = 6;     // 11 orbiting spots
+const I_TRAIL = 17;   // 5  cursor trail
+const I_DROP = 22;    // 4  flying drops (clicks + the intro)
+const I_MARGIN = 26;  // 10 spots in the page margins (inner pages)
+const MAX_SHAPES = 36;
 
 // ---- Two "looks" for the ink. Pick one here, or try the other by adding
 // ?look=splatter to the end of the page address.
@@ -24,16 +96,15 @@ const MAX_SHAPES = 17; // orb + 5 cells + 11 spots
 //              necks (the look of the earlier SVG-filter version)
 //   splatter = hairier, torn dry-brush edges with tighter necks (closer to
 //              the splatter in the Spider-Verse art)
-// k / k2: how far apart shapes can be and still melt together (big shapes / spots)
-// split:  how many shapes (orb + cells first) use k; the rest (spots) use k2
+// k / k2: how far apart shapes can be and still melt together (first `split`
+//         shapes use k, the rest use k2)
 // wobble: slow, smooth shape wobble, as a fraction of each shape's size
 // low, mid: roughness of the edge (px) at two scales; grain, dry: fine nicks (px)
 const LOOKS = {
-  classic:  { k: 9,  k2: 9, split: 17, wobble: 0.2,  low: 7, mid: 4, grain: 2.4, dry: 0.9 },
-  splatter: { k: 12, k2: 5, split: 6,  wobble: 0.34, low: 0, mid: 0, grain: 5,   dry: 2 },
+  classic:  { k: 9,  k2: 9, split: 6, wobble: 0.2,  low: 7, mid: 4, grain: 2.4, dry: 0.9 },
+  splatter: { k: 12, k2: 5, split: 6, wobble: 0.34, low: 0, mid: 0, grain: 5,   dry: 2 },
 };
 const LOOK = LOOKS[new URLSearchParams(location.search).get("look")] || LOOKS.classic;
-const INK_RGB = [10 / 255, 10 / 255, 12 / 255]; // inky black (#0a0a0c)
 
 const VERT = `
 attribute vec2 aPos;
@@ -45,15 +116,15 @@ void main() {
 
 const FRAG = `
 precision highp float;
-uniform vec2 uRes;            // canvas size in CSS px
+uniform vec2 uRes;               // canvas size in CSS px
 uniform vec4 uS[${MAX_SHAPES}];  // each ink circle: x, y (px from canvas center), radius, seed
-uniform float uStep;          // changes ~9x a second: redraws the fine edge noise
-uniform float uTime;          // seconds: drives the slow, smooth wobble
-uniform float uK;             // how far apart the big shapes (orb, cells) can be and still melt together
-uniform float uK2;            // the same for the small spots (tighter, so they stay droplets)
-uniform float uSplit;         // shapes before this index use uK; the rest use uK2
-uniform vec4 uA;              // roughness: wobble, low, mid, grain
-uniform float uDry;           // roughness: fine dry-brush nicks
+uniform float uStep;             // changes ~9x a second: redraws the fine edge noise
+uniform float uTime;             // seconds: drives the slow, smooth wobble
+uniform float uK;                // how far apart shapes can be and still melt together
+uniform float uK2;               // the same for the shapes at and after uSplit
+uniform float uSplit;            // shapes before this index use uK; the rest use uK2
+uniform vec4 uA;                 // roughness: wobble, low, mid, grain
+uniform float uDry;              // roughness: fine dry-brush nicks
 uniform vec3 uInk;
 varying vec2 vUv;
 
@@ -97,13 +168,12 @@ void main() {
   // Smooth union of all circles (an exponential "metaball" blend). Where two
   // circles are close, the blend bridges the gap with a neck; as they move
   // apart the neck thins and pinches off.
-  // The big shapes (orb + cells) blend loosely (long, stretchy necks); the small
-  // spots blend tightly so they stay droplets and just touch the orb.
   float sumBig = 0.0;
   float sumSmall = 0.0;
   for (int i = 0; i < ${MAX_SHAPES}; i++) {
     vec4 s = uS[i];
     if (s.z <= 0.0) continue;
+    if (length(p - s.xy) - s.z > 90.0) continue; // too far to matter: skip the noise and exp
     float d = inkDist(s, p);
     if (float(i) < uSplit) sumBig += exp(-d / uK);
     else sumSmall += exp(-d / uK2);
@@ -120,7 +190,7 @@ class InkCanvas {
     this.canvas = canvas;
     this.w = 1;
     this.h = 1;
-    this.dpr = 1;
+    this.res = 1; // drawing-buffer pixels per CSS pixel
     this.gl = canvas.getContext("webgl", {
       alpha: true,
       premultipliedAlpha: true,
@@ -133,6 +203,7 @@ class InkCanvas {
     } else {
       this.ctx = canvas.getContext("2d"); // no WebGL: fall back to plain flat circles
     }
+    inkCanvases.push(this);
   }
 
   initGL() {
@@ -159,54 +230,56 @@ class InkCanvas {
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
+    const U = (name) => gl.getUniformLocation(prog, name);
     this.u = {
-      res: gl.getUniformLocation(prog, "uRes"),
-      s: gl.getUniformLocation(prog, "uS"),
-      step: gl.getUniformLocation(prog, "uStep"),
-      time: gl.getUniformLocation(prog, "uTime"),
-      k: gl.getUniformLocation(prog, "uK"),
-      k2: gl.getUniformLocation(prog, "uK2"),
-      split: gl.getUniformLocation(prog, "uSplit"),
-      a: gl.getUniformLocation(prog, "uA"),
-      dry: gl.getUniformLocation(prog, "uDry"),
-      ink: gl.getUniformLocation(prog, "uInk"),
+      res: U("uRes"), s: U("uS"), step: U("uStep"), time: U("uTime"),
+      k: U("uK"), k2: U("uK2"), split: U("uSplit"), a: U("uA"), dry: U("uDry"), ink: U("uInk"),
     };
     gl.uniform1f(this.u.k, LOOK.k);
     gl.uniform1f(this.u.k2, LOOK.k2);
+    gl.uniform1f(this.u.split, LOOK.split);
     gl.uniform4f(this.u.a, LOOK.wobble, LOOK.low, LOOK.mid, LOOK.grain);
     gl.uniform1f(this.u.dry, LOOK.dry);
     gl.uniform3fv(this.u.ink, INK_RGB);
     gl.clearColor(0, 0, 0, 0);
   }
 
-  // set the canvas size in CSS px (the drawing buffer follows the screen's pixel density)
-  resize(w, h) {
+  setInk(rgb) {
+    if (this.gl) this.gl.uniform3fv(this.u.ink, rgb);
+  }
+
+  // set the canvas size in CSS px; res = drawing-buffer pixels per CSS pixel
+  resize(w, h, res) {
     this.w = w;
     this.h = h;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.max(1, Math.round(w * this.dpr));
-    this.canvas.height = Math.max(1, Math.round(h * this.dpr));
+    this.res = res;
+    this.canvas.width = Math.max(1, Math.round(w * res));
+    this.canvas.height = Math.max(1, Math.round(h * res));
     if (this.gl) {
       this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
       this.gl.uniform2f(this.u.res, w, h);
     }
   }
 
+  clear() {
+    if (this.gl) this.gl.clear(this.gl.COLOR_BUFFER_BIT);
+    else if (this.ctx) this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
   // data: Float32Array of [x, y, radius, seed] x MAX_SHAPES (x, y in px from the canvas center)
-  draw(data, step, time, split) {
+  draw(data, step, time) {
     const gl = this.gl;
     if (gl) {
       gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform1f(this.u.split, split);
       gl.uniform4fv(this.u.s, data);
       gl.uniform1f(this.u.step, step);
       gl.uniform1f(this.u.time, time);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     } else if (this.ctx) {
       const c = this.ctx;
-      c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      c.setTransform(this.res, 0, 0, this.res, 0, 0);
       c.clearRect(0, 0, this.w, this.h);
-      c.fillStyle = "#0a0a0c";
+      c.fillStyle = `rgb(${INK_RGB.map((v) => Math.round(v * 255)).join(",")})`;
       for (let i = 0; i < MAX_SHAPES; i++) {
         const r = data[i * 4 + 2];
         if (r <= 0) continue;
@@ -233,6 +306,25 @@ function setShape(data, i, x, y, r, seed) {
   data[i * 4 + 3] = seed;
 }
 
+// cheap repeatable pseudo-random number in [0, 1)
+const hash1 = (n) => {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+// easing helpers
+const easeOutBack = (q) => {
+  const c1 = 1.1;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(q - 1, 3) + c1 * Math.pow(q - 1, 2);
+};
+const easeInCubic = (q) => q * q * q;
+const easeInOut = (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
+const smoothstep = (a, b, v) => {
+  const x = clamp01((v - a) / (b - a));
+  return x * x * (3 - 2 * x);
+};
+
 // =====================================================================
 // THE ORB: a living, draggable navigation cell
 // Tap it and the pages bud off like cells dividing. Drag it to any of six
@@ -258,8 +350,8 @@ const wrap = document.createElement("nav");
 wrap.className = "orb-wrap";
 wrap.setAttribute("aria-label", "Primary");
 
-// The button is the hit target + halo ring. The black ink is drawn on the
-// canvas underneath it.
+// The button is the hit target + halo ring. The ink is drawn on the big
+// canvas behind everything.
 const orb = document.createElement("button");
 orb.className = "orb";
 orb.type = "button";
@@ -286,6 +378,24 @@ const SPOTS = [
   { s: 6,  r1: 48, r2: 125, t: 52, w: 9,  d: -27, dir: "normal" },
 ];
 
+// Small ink drops drifting in the empty margins beside the text column
+// (inner pages only). side: l/r margin, fx: how far across it (0..1),
+// y: height in vh, s: size px, dx/dy: how far it drifts, t: seconds per drift,
+// d: start offset
+const MARGIN_SPOTS = [
+  { side: "l", fx: 0.45, y: 18, s: 34, dx: 14,  dy: 22,  t: 17, d: -3 },
+  { side: "l", fx: 0.7,  y: 31, s: 7,  dx: -10, dy: 28,  t: 11, d: -6 },
+  { side: "l", fx: 0.3,  y: 52, s: 18, dx: 18,  dy: -20, t: 21, d: -9 },
+  { side: "l", fx: 0.6,  y: 74, s: 46, dx: -8,  dy: 14,  t: 26, d: -14 },
+  { side: "l", fx: 0.2,  y: 88, s: 6,  dx: 12,  dy: -16, t: 13, d: -2 },
+  { side: "r", fx: 0.5,  y: 12, s: 14, dx: -14, dy: 20,  t: 15, d: -8 },
+  { side: "r", fx: 0.3,  y: 36, s: 40, dx: 10,  dy: -18, t: 24, d: -11 },
+  { side: "r", fx: 0.72, y: 47, s: 6,  dx: -16, dy: 12,  t: 10, d: -4 },
+  { side: "r", fx: 0.45, y: 66, s: 22, dx: 12,  dy: 26,  t: 19, d: -13 },
+  { side: "r", fx: 0.25, y: 84, s: 9,  dx: -12, dy: -14, t: 14, d: -7 },
+];
+const hasMargins = !document.body.classList.contains("landing");
+
 // The page links sit on top of the ink as crisp text
 const labels = document.createElement("ul");
 labels.className = "menu-box labels";
@@ -301,8 +411,7 @@ PAGES.forEach((p, i) => {
   labels.appendChild(li);
 });
 
-const orbCanvas = makeCanvas("ink-canvas");
-wrap.append(orb, orbCanvas, labels);
+wrap.append(orb, labels);
 
 // Restore saved position (storage can be blocked, so guard it)
 let pos = "bottom-center";
@@ -327,18 +436,29 @@ if (inline) {
   document.body.appendChild(wrap);
 }
 
-// The ink canvas is centered on the orb and just big enough for its ring
-// (smaller canvas = less for the graphics chip to draw)
-const orbInk = new InkCanvas(orbCanvas);
-function sizeOrbCanvas() {
-  const S = inline ? 380 : 560; // the landing ring is 108px out; floating arcs reach ~250px
-  orbCanvas.style.left = 28 - S / 2 + "px"; // the orb's center is 28px in from the wrap's corner
-  orbCanvas.style.top = 28 - S / 2 + "px";
-  orbCanvas.style.width = S + "px";
-  orbCanvas.style.height = S + "px";
-  orbInk.resize(S, S);
+// ----- The big ink canvas: covers the whole screen, behind the menu text -----
+// One shader draws the orb, cells, spots, cursor and drops together so they
+// can all melt into each other. It's capped to a pixel budget (and lowers its
+// own resolution if the device struggles) so it stays smooth and cool.
+const fieldCanvas = makeCanvas("ink-field");
+document.body.appendChild(fieldCanvas);
+const field = new InkCanvas(fieldCanvas);
+const fieldData = new Float32Array(MAX_SHAPES * 4);
+let W = 1;
+let H = 1;
+let resScale = 0;   // the drawing-buffer scale in use right now (0 = not chosen yet)
+let resCap = 1;     // the best scale this screen should use
+const PIXEL_BUDGET = 1.8e6;
+
+function sizeField() {
+  W = root.clientWidth;
+  H = root.clientHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  resCap = Math.min(dpr, Math.sqrt(PIXEL_BUDGET / (W * H)));
+  resScale = resScale ? Math.min(resScale, resCap) : resCap;
+  field.resize(W, H, resScale);
 }
-sizeOrbCanvas();
+sizeField();
 
 // ----- Where each page cell sits -----
 // Cells are spaced evenly around the orb. Angles are in degrees, measured
@@ -398,6 +518,7 @@ function setOpen(open) {
   wrap.classList.toggle("is-open", open);
   orb.setAttribute("aria-expanded", String(open));
   startCells(open);
+  wake();
 }
 const isOpen = () => wrap.classList.contains("is-open");
 
@@ -410,6 +531,9 @@ let spotsScale = 1;
 let orbHovered = false;
 let hoveredCell = -1;
 let lastFrame = performance.now();
+let lastDraw = 0;
+let busy = true;
+const wake = () => { busy = true; }; // go back to full frame rate (idle draws at ~30fps)
 
 // Kick off every cell's trip: they bud off one after another when opening,
 // and return in reverse order when closing.
@@ -424,71 +548,199 @@ function startCells(open) {
   });
 }
 
-// opening overshoots the ring slightly then settles (springy); closing accelerates
-const easeOutBack = (q) => {
-  const c1 = 1.1;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(q - 1, 3) + c1 * Math.pow(q - 1, 2);
-};
-const easeInCubic = (q) => q * q * q;
-
 // =====================================================================
-// INK SPOTS IN THE PAGE MARGINS (inner pages only)
-// Small black drops drifting in the empty gutters beside the text column,
-// drawn by the same shader (one canvas per gutter).
-// side: l/r gutter, fx: how far across the gutter (0..1), y: height in vh,
-// s: size px, dx/dy: how far it drifts, t: seconds per drift, d: start offset
+// CURSOR INK: the ink reacts to your pointer (or finger)
+//  - a small ink blob follows the pointer, trailing droplets that melt into it
+//  - the loose spots flee the pointer, and the orb leans toward it
+//  - tapping or clicking empty space drops a blot that flies to the orb and
+//    melts into it (the orb swells for a moment)
 // =====================================================================
-const INK = [
-  { side: "l", fx: 0.45, y: 18, s: 34, dx: 14,  dy: 22,  t: 17, d: -3 },
-  { side: "l", fx: 0.7,  y: 31, s: 7,  dx: -10, dy: 28,  t: 11, d: -6 },
-  { side: "l", fx: 0.3,  y: 52, s: 18, dx: 18,  dy: -20, t: 21, d: -9 },
-  { side: "l", fx: 0.6,  y: 74, s: 46, dx: -8,  dy: 14,  t: 26, d: -14 },
-  { side: "l", fx: 0.2,  y: 88, s: 6,  dx: 12,  dy: -16, t: 13, d: -2 },
-  { side: "r", fx: 0.5,  y: 12, s: 14, dx: -14, dy: 20,  t: 15, d: -8 },
-  { side: "r", fx: 0.3,  y: 36, s: 40, dx: 10,  dy: -18, t: 24, d: -11 },
-  { side: "r", fx: 0.72, y: 47, s: 6,  dx: -16, dy: 12,  t: 10, d: -4 },
-  { side: "r", fx: 0.45, y: 66, s: 22, dx: 12,  dy: 26,  t: 19, d: -13 },
-  { side: "r", fx: 0.25, y: 84, s: 9,  dx: -12, dy: -14, t: 14, d: -7 },
-];
+const ptr = { x: -999, y: -999, seen: false, active: false, lastMove: 0, touch: false, down: false, vis: 0 };
+const trail = Array.from({ length: 5 }, () => ({ x: -999, y: -999 }));
+const TRAIL_R = [4.6, 4, 3.3, 2.6, 2];
+const TRAIL_FOLLOW = [22, 11, 8, 6, 4.5]; // how tightly each blob follows the one before it
+const drops = Array.from({ length: 4 }, () => ({ on: false }));
+const spotOff = SPOTS.map(() => ({ x: 0, y: 0 }));
+const marginOff = MARGIN_SPOTS.map(() => ({ x: 0, y: 0 }));
+const lean = { x: 0, y: 0 };
+let orbBump = 0; // the orb swells briefly when a drop merges into it
 
-const gutters = [];
-if (!document.body.classList.contains("landing")) {
-  ["l", "r"].forEach((side) => {
-    const canvas = makeCanvas(`ink-gutter ${side}`);
-    document.body.prepend(canvas);
-    gutters.push({
-      side,
-      canvas,
-      ink: new InkCanvas(canvas),
-      data: new Float32Array(MAX_SHAPES * 4),
-      w: 0,
-      h: 0,
-    });
-  });
-}
+addEventListener("pointermove", (e) => {
+  ptr.x = e.clientX;
+  ptr.y = e.clientY;
+  ptr.touch = e.pointerType === "touch";
+  ptr.active = true;
+  ptr.lastMove = performance.now();
+  if (!ptr.seen) { // first sighting: start the trail right under the pointer
+    ptr.seen = true;
+    trail.forEach((t) => { t.x = ptr.x; t.y = ptr.y; });
+  }
+  wake();
+}, { passive: true });
+root.addEventListener("pointerleave", () => { ptr.active = false; });
+addEventListener("pointerup", (e) => { if (e.pointerType === "touch") { ptr.active = false; ptr.down = false; } });
+addEventListener("blur", () => { ptr.active = false; });
 
-function layoutGutters() {
-  // each gutter is the empty strip beside the 520px text column
-  const g = Math.max(0, (innerWidth - 520) / 2);
-  const show = innerWidth >= 760; // too narrow on small screens
-  gutters.forEach((gt) => {
-    gt.canvas.style.display = show ? "" : "none";
-    gt.w = g;
-    gt.h = innerHeight;
-    gt.canvas.style.width = g + "px";
-    gt.canvas.style.height = innerHeight + "px";
-    if (show) gt.ink.resize(g, innerHeight);
-  });
+// an ink blot dropped where you click, which flies into the orb
+function spawnDrop(x, y, now) {
+  const d = drops.find((dd) => !dd.on);
+  if (!d) return;
+  d.on = true;
+  d.t0 = now;
+  d.x0 = x;
+  d.y0 = y;
+  d.side = Math.random() < 0.5 ? -1 : 1;
+  d.dur = 700 + Math.random() * 250;
+  d.r = 8 + Math.random() * 3;
+  wake();
 }
-layoutGutters();
-addEventListener("resize", () => {
-  layoutGutters();
-  sizeOrbCanvas();
+document.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || reduceMotion || introActive()) return;
+  if (e.target.closest("a, button, input, textarea, select, label, .orb-wrap, .theme-toggle")) return;
+  ptr.x = e.clientX;
+  ptr.y = e.clientY;
+  spawnDrop(e.clientX, e.clientY, performance.now());
 });
 
+// =====================================================================
+// INTRO (landing page, once per visit): an ink drop falls from the top of the
+// screen into the middle, splashes into the orb, flinging the little spots
+// out around it, and then the letters of your name bleed in.
+// =====================================================================
+const nameEl = document.querySelector(".landing-name");
+const forceIntro = new URLSearchParams(location.search).has("intro");
+let seenIntro = false;
+try { seenIntro = !!sessionStorage.getItem("introSeen"); } catch (e) {}
+const playIntro = inline && !reduceMotion && (forceIntro || !seenIntro);
+const intro = { on: false, t0: 0 };
+const introActive = () => intro.on;
+
+if (nameEl) {
+  // split the name into letters so each can bleed in on its own
+  const text = nameEl.textContent.trim();
+  nameEl.setAttribute("aria-label", text);
+  nameEl.textContent = "";
+  [...text].forEach((ch, i) => {
+    if (ch === " ") {
+      nameEl.appendChild(document.createTextNode(" "));
+      return;
+    }
+    const s = document.createElement("span");
+    s.className = "ch";
+    s.setAttribute("aria-hidden", "true");
+    s.style.setProperty("--ci", i);
+    s.textContent = ch;
+    nameEl.appendChild(s);
+  });
+}
+if (playIntro) {
+  intro.on = true;
+  intro.t0 = performance.now() + 250; // a short beat before it starts
+  setTimeout(() => root.classList.add("intro-play"), 250);
+  try { sessionStorage.setItem("introSeen", "1"); } catch (e) {}
+} else {
+  root.classList.remove("intro-pending");
+}
+
+// =====================================================================
+// PROJECT CARD HOVER (projects page): hover a card and ink spreads out from
+// your pointer across its image, with droplets leading the edge, and a
+// "view project" label appears. Move away and it draws back.
+// =====================================================================
+const cards = [];
+document.querySelectorAll(".project .photo").forEach((photo) => {
+  const card = {
+    photo,
+    link: photo.closest(".project"),
+    ink: null,
+    canvas: null,
+    label: null,
+    data: new Float32Array(MAX_SHAPES * 4),
+    reveal: 0,
+    target: 0,
+    cx: 0,
+    cy: 0,
+    w: 0,
+    h: 0,
+    seed: cards.length * 3.7,
+  };
+
+  const ensure = () => {
+    if (card.ink) return;
+    card.canvas = makeCanvas("card-ink");
+    card.label = document.createElement("span");
+    card.label.className = "card-label";
+    card.label.textContent = "view project →";
+    photo.append(card.canvas, card.label);
+    card.ink = new InkCanvas(card.canvas);
+  };
+  const measure = () => {
+    card.w = photo.clientWidth;
+    card.h = photo.clientHeight;
+    if (card.ink) card.ink.resize(card.w, card.h, Math.min(window.devicePixelRatio || 1, 2));
+  };
+  const toLocal = (e) => {
+    const r = photo.getBoundingClientRect();
+    card.cx = Math.min(r.width, Math.max(0, e.clientX - r.left));
+    card.cy = Math.min(r.height, Math.max(0, e.clientY - r.top));
+  };
+
+  card.link.addEventListener("pointerenter", (e) => {
+    if (reduceMotion || e.pointerType === "touch") return;
+    ensure();
+    measure();
+    toLocal(e);
+    card.target = 1;
+    card.canvas.style.display = "block";
+    wake();
+  });
+  card.link.addEventListener("pointermove", (e) => {
+    if (card.target === 1) toLocal(e);
+  });
+  card.link.addEventListener("pointerleave", () => {
+    card.target = 0;
+    wake();
+  });
+  card.measure = measure;
+  cards.push(card);
+});
+
+function updateCards(now, t, step, dt) {
+  const smooth = (rate) => 1 - Math.exp(-dt * rate);
+  for (const c of cards) {
+    if (!c.ink) continue;
+    const before = c.reveal;
+    c.reveal += (c.target - c.reveal) * smooth(c.target ? 5.5 : 7);
+    if (Math.abs(c.target - c.reveal) < 0.002) c.reveal = c.target;
+
+    if (c.reveal <= 0) {
+      if (before > 0) { c.ink.clear(); c.canvas.style.display = "none"; c.label.style.opacity = "0"; }
+      continue;
+    }
+    // the ink front grows from the pointer until it covers the whole image
+    const ox = c.cx - c.w / 2;
+    const oy = c.cy - c.h / 2;
+    const rMax = Math.hypot(Math.max(c.cx, c.w - c.cx), Math.max(c.cy, c.h - c.cy)) + 40;
+    const R = c.reveal * rMax;
+    c.data.fill(0);
+    setShape(c.data, 0, ox, oy, R, c.seed + 1);
+    // droplets just ahead of the front, so the edge melts and bulges as it spreads
+    const lead = Math.pow(Math.sin(Math.PI * Math.min(1, c.reveal)), 0.7);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + c.seed + t * 0.18;
+      const dist = R + 8 + 14 * Math.sin(t * 0.9 + k * 1.7);
+      const r = (5 + 8 * hash1(k * 3.1 + c.seed)) * lead;
+      setShape(c.data, 1 + k, ox + Math.cos(a) * dist, oy + Math.sin(a) * dist, r, c.seed + 2 + k);
+    }
+    c.ink.draw(c.data, step, t);
+    c.label.style.opacity = smoothstep(0.7, 0.95, c.reveal).toFixed(3);
+  }
+}
+const cardsBusy = () => cards.some((c) => c.ink && (c.reveal > 0 || c.target > 0));
+
 // ----- The frame loop -----
-const orbData = new Float32Array(MAX_SHAPES * 4);
+let slowFrames = 0;
+let frames = 0;
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -498,20 +750,82 @@ function frame(now) {
   const step = reduceMotion ? 0 : Math.floor(t * 9); // edge "boil": redrawn ~9x a second
   const smooth = (rate) => 1 - Math.exp(-dt * rate); // frame-rate independent easing
 
+  // project cards animate on their own small canvases
+  updateCards(now, t, step, dt);
+
+  // When nothing is moving, draw at ~30fps instead of 60 (the drift is slow)
+  if (!busy && !cardsBusy() && now - lastDraw < 32) return;
+
+  // If the device can't keep up while busy, quietly lower the ink resolution
+  if (busy && lastDraw) {
+    frames++;
+    slowFrames += now - lastDraw > 26 ? 1 : 0;
+    if (frames >= 60) {
+      if (slowFrames > 36 && resScale > 0.55) {
+        resScale = Math.max(0.55, resScale * 0.8);
+        field.resize(W, H, resScale);
+      }
+      frames = 0;
+      slowFrames = 0;
+    }
+  }
+  lastDraw = now;
+
+  // --- where is everything? ---
+  const orbRect = orb.getBoundingClientRect();
+  const ox = orbRect.left + orbRect.width / 2;
+  const oy = orbRect.top + orbRect.height / 2;
+  const dragging = wrap.classList.contains("is-dragging");
+  const introT = intro.on ? (now - intro.t0) / 1000 : 99;
+  if (intro.on && introT > 2.6) {
+    intro.on = false;
+    root.classList.remove("intro-pending", "intro-play");
+  }
+
+  // --- the pointer: is it active? ---
+  const showCursor =
+    !reduceMotion && ptr.active && now - ptr.lastMove < 700 && !introActive();
+  ptr.vis += ((showCursor ? 1 : 0) - ptr.vis) * smooth(showCursor ? 14 : 6);
+  if (ptr.vis < 0.01) ptr.vis = 0;
+  const pointerNear = !reduceMotion && ptr.active && !introActive();
+
   // --- the orb: drifts gently, pulses, swells on hover / shrinks when open ---
   const w = (2 * Math.PI) / 9;
   const driftX = 3 * Math.sin(w * t);
   const driftY = -3.5 + 3.5 * Math.sin(w * t + 4);
-  const dragging = wrap.classList.contains("is-dragging");
   const target = dragging ? 1.2 : isOpen() ? 0.85 : orbHovered ? 1.1 : 1;
   blobScale += (target - blobScale) * smooth(9);
   const pulse = 1 + 0.035 * (1 - Math.cos((2 * Math.PI * t) / 4.5));
-  let n = 0;
-  setShape(orbData, n++, driftX, driftY, 28 * blobScale * pulse, 1);
+  orbBump += (0 - orbBump) * smooth(4);
+  // during the intro the orb is born when the falling drop lands
+  const orbIntro = introT < 0.85 ? 0 : easeOutBack(clamp01((introT - 0.85) / 0.55));
+
+  // the orb leans toward a nearby pointer
+  let leanTx = 0;
+  let leanTy = 0;
+  if (pointerNear) {
+    const dx = ptr.x - ox;
+    const dy = ptr.y - oy;
+    const dist = Math.hypot(dx, dy) || 1;
+    if (dist < 260) {
+      const pull = Math.min(12, (260 - dist) * 0.06);
+      leanTx = (dx / dist) * pull;
+      leanTy = (dy / dist) * pull;
+    }
+  }
+  lean.x += (leanTx - lean.x) * smooth(6);
+  lean.y += (leanTy - lean.y) * smooth(6);
+
+  fieldData.fill(0);
+  const put = (i, x, y, r, seed) => setShape(fieldData, i, x - W / 2, y - H / 2, r, seed);
+
+  put(I_ORB, ox + driftX + lean.x, oy + driftY + lean.y,
+    28 * blobScale * pulse * (1 + orbBump) * orbIntro, 1);
 
   // --- cells: travel between the orb's center and their spot on the ring.
   //     The shader blends them with the orb, so a neck of ink stretches between
   //     them and pinches off as they leave (and re-joins as they return). ---
+  let cellsMoving = false;
   cellAnim.forEach((c, i) => {
     let p;
     if (now < c.start) {
@@ -520,17 +834,20 @@ function frame(now) {
       const q = Math.min(1, (now - c.start) / c.dur);
       p = c.from + (c.to - c.from) * (c.opening ? easeOutBack(q) : easeInCubic(q));
     }
+    if (now < c.start + c.dur) cellsMoving = true;
     c.p = p;
     hoverScale[i] += ((hoveredCell === i ? 1.1 : 1) - hoverScale[i]) * smooth(14);
     // parked cells (p near 0) shrink to nothing so they don't fatten the orb they hide in
-    const grow = Math.min(1, Math.max(0, p / 0.14));
+    const grow = clamp01(p / 0.14);
     const radius = (CELL / 2) * (0.35 + 0.65 * p) * hoverScale[i] * grow * grow * (3 - 2 * grow);
-    setShape(orbData, n++, cellPos[i].x * p, cellPos[i].y * p, Math.max(0, radius), 2 + i * 3.1);
+    put(I_CELL + i, ox + cellPos[i].x * p, oy + cellPos[i].y * p, Math.max(0, radius) * orbIntro, 2 + i * 3.1);
   });
 
   // --- spots circle the orb, swinging in (melting into it) and out; they
-  //     shrink away while the menu is open to make room for the cells ---
-  spotsScale += ((isOpen() ? 0 : 1) - spotsScale) * smooth(8);
+  //     shrink away while the menu is open to make room for the cells.
+  //     Spots flee a nearby pointer. ---
+  const spotTarget = isOpen() ? 0 : 1;
+  spotsScale += (spotTarget - spotsScale) * smooth(8);
   SPOTS.forEach((sp, i) => {
     const tt = t - sp.d; // d is a negative start offset
     const sign = sp.dir === "reverse" ? -1 : 1;
@@ -539,39 +856,137 @@ function frame(now) {
     const u = q < 1 ? q : 2 - q;
     const eased = 0.5 - 0.5 * Math.cos(Math.PI * u);
     const r = sp.r1 + (sp.r2 - sp.r1) * eased;
-    setShape(orbData, n++, r * Math.cos(angle), r * Math.sin(angle), (sp.s / 2) * spotsScale, 20 + i * 1.7);
+    // intro: spots are flung out from the splash, one after another
+    const qi = introT < 99 ? clamp01((introT - 0.9 - i * 0.04) / 0.9) : 1;
+    const fling = 1 - Math.pow(1 - qi, 3);
+    const rr = r * (0.2 + 0.8 * fling);
+    let x = ox + rr * Math.cos(angle);
+    let y = oy + rr * Math.sin(angle);
+    // flee the pointer
+    const off = spotOff[i];
+    let tx = 0;
+    let ty = 0;
+    if (pointerNear) {
+      const dx = x - ptr.x;
+      const dy = y - ptr.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist < 110) {
+        const push = Math.pow((110 - dist) / 110, 2) * 60;
+        tx = (dx / dist) * push;
+        ty = (dy / dist) * push;
+      }
+    }
+    off.x += (tx - off.x) * smooth(9);
+    off.y += (ty - off.y) * smooth(9);
+    put(I_SPOT + i, x + off.x, y + off.y, (sp.s / 2) * spotsScale * fling, 20 + i * 1.7);
   });
-  orbInk.draw(orbData, step, t, LOOK.split);
 
-  // --- margin spots (inner pages) ---
-  gutters.forEach((gt) => {
-    if (gt.w <= 0 || innerWidth < 760) return;
-    let k = 0;
-    gt.data.fill(0);
-    INK.forEach((sp, i) => {
-      if (sp.side !== gt.side) return;
+  // --- cursor trail: a small blob that follows the pointer with droplets
+  //     trailing behind it ---
+  if (ptr.vis > 0) {
+    trail[0].x += (ptr.x - trail[0].x) * smooth(TRAIL_FOLLOW[0]);
+    trail[0].y += (ptr.y - trail[0].y) * smooth(TRAIL_FOLLOW[0]);
+    for (let i = 1; i < trail.length; i++) {
+      trail[i].x += (trail[i - 1].x - trail[i].x) * smooth(TRAIL_FOLLOW[i]);
+      trail[i].y += (trail[i - 1].y - trail[i].y) * smooth(TRAIL_FOLLOW[i]);
+    }
+    for (let i = 0; i < trail.length; i++) {
+      put(I_TRAIL + i, trail[i].x, trail[i].y, TRAIL_R[i] * ptr.vis, 60 + i * 2.1);
+    }
+  }
+
+  // --- flying drops (clicks) ---
+  let dropOn = false;
+  drops.forEach((d, i) => {
+    if (!d.on) return;
+    dropOn = true;
+    const q = (now - d.t0) / d.dur;
+    if (q >= 1) {
+      d.on = false;
+      orbBump = Math.min(0.3, orbBump + 0.16); // the orb swells as the drop melts in
+      return;
+    }
+    const u = easeInOut(clamp01(q));
+    const mx = (d.x0 + ox) / 2;
+    const my = (d.y0 + oy) / 2;
+    const ddx = ox - d.x0;
+    const ddy = oy - d.y0;
+    const len = Math.hypot(ddx, ddy) || 1;
+    const bend = Math.min(130, len * 0.35) * d.side;
+    const cx = mx + (-ddy / len) * bend;
+    const cy = my + (ddx / len) * bend;
+    const x = (1 - u) * (1 - u) * d.x0 + 2 * (1 - u) * u * cx + u * u * ox;
+    const y = (1 - u) * (1 - u) * d.y0 + 2 * (1 - u) * u * cy + u * u * oy;
+    put(I_DROP + i, x, y, d.r * (1 - 0.3 * u), 80 + i * 3.3);
+  });
+
+  // --- intro: the falling drop (uses the drop slots) ---
+  if (introT < 0.95) {
+    const fall = (tt) => {
+      const q = clamp01(tt / 0.85);
+      return -50 + (oy + driftY + 50) * q * q; // speeds up like gravity
+    };
+    const gone = 1 - smoothstep(0.82, 0.9, introT);
+    put(I_DROP, ox, fall(introT), 11 * gone, 70);
+    [8, 6, 4].forEach((r, k) => {
+      put(I_DROP + 1 + k, ox, fall(Math.max(0, introT - 0.05 * (k + 1))), r * gone, 71 + k);
+    });
+  }
+
+  // --- margin spots (inner pages) drift in the empty strips beside the text ---
+  if (hasMargins && W >= 760) {
+    const g = Math.max(0, (W - 520) / 2);
+    MARGIN_SPOTS.forEach((sp, i) => {
       const tt = t - sp.d;
       const q = (tt / sp.t) % 2; // drifts out and back, easing at both ends
       const u = q < 1 ? q : 2 - q;
       const eased = 0.5 - 0.5 * Math.cos(Math.PI * u);
-      // position inside this gutter canvas, measured from its center
-      const localX = sp.side === "l" ? gt.w * sp.fx : gt.w - gt.w * sp.fx;
-      const x = localX - gt.w / 2 + sp.dx * eased;
-      const y = (gt.h * sp.y) / 100 - gt.h / 2 + sp.dy * eased;
-      setShape(gt.data, k++, x, y, sp.s / 2, 40 + i * 2.3);
+      let x = (sp.side === "l" ? g * sp.fx : W - g * sp.fx) + sp.dx * eased;
+      let y = (H * sp.y) / 100 + sp.dy * eased;
+      const off = marginOff[i];
+      let tx = 0;
+      let ty = 0;
+      if (pointerNear) {
+        const dx = x - ptr.x;
+        const dy = y - ptr.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist < 120) {
+          const push = Math.pow((120 - dist) / 120, 2) * 60;
+          tx = (dx / dist) * push;
+          ty = (dy / dist) * push;
+        }
+      }
+      off.x += (tx - off.x) * smooth(9);
+      off.y += (ty - off.y) * smooth(9);
+      put(I_MARGIN + i, x + off.x, y + off.y, sp.s / 2, 40 + i * 2.3);
     });
-    gt.ink.draw(gt.data, step, t, 0); // margin spots all use the spot blend
-  });
+  }
+
+  field.draw(fieldData, step, t);
+
+  // Are we at rest? If so the loop drops to ~30fps until something wakes it.
+  busy =
+    dragging ||
+    cellsMoving ||
+    dropOn ||
+    introT < 99 ||
+    ptr.vis > 0.02 ||
+    pointerNear ||
+    orbBump > 0.004 ||
+    Math.abs(blobScale - target) > 0.004 ||
+    Math.abs(spotsScale - spotTarget) > 0.01 ||
+    hoverScale.some((h, i) => Math.abs(h - (hoveredCell === i ? 1.1 : 1)) > 0.004);
 }
 requestAnimationFrame(frame);
 
-orb.addEventListener("pointerenter", () => { orbHovered = true; });
-orb.addEventListener("pointerleave", () => { orbHovered = false; });
+orb.addEventListener("pointerenter", () => { orbHovered = true; wake(); });
+orb.addEventListener("pointerleave", () => { orbHovered = false; wake(); });
 labels.addEventListener("pointerover", (e) => {
   const li = e.target.closest("li");
   hoveredCell = li ? [...labels.children].indexOf(li) : -1;
+  wake();
 });
-labels.addEventListener("pointerleave", () => { hoveredCell = -1; });
+labels.addEventListener("pointerleave", () => { hoveredCell = -1; wake(); });
 
 // Tapping the page you're already on just closes the menu; other cells are
 // ordinary links and load the page normally.
@@ -581,6 +996,12 @@ labels.addEventListener("click", (e) => {
     e.preventDefault();
     setOpen(false);
   }
+});
+
+addEventListener("resize", () => {
+  sizeField();
+  cards.forEach((c) => c.measure());
+  wake();
 });
 
 // ----- Snap to an anchor with a smooth slide (FLIP) -----
@@ -604,6 +1025,7 @@ function snapTo(newPos) {
   pos = newPos;
   layoutCells(); // the arc of cells depends on which anchor we're at
   try { localStorage.setItem("orb-pos", newPos); } catch (e) {}
+  wake();
 }
 
 function nearestAnchor(cx, cy) {
@@ -696,3 +1118,6 @@ orb.addEventListener("keydown", (e) => {
 document.addEventListener("pointerdown", (e) => {
   if (isOpen() && !wrap.contains(e.target)) setOpen(false);
 });
+
+// Set the starting theme (reads the ink color from the CSS, so this goes last)
+applyTheme(theme, false);

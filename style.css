@@ -2,17 +2,31 @@
    Small type, one narrow column, generous space, no borders.
    Black + white; the single orange thing on screen is the orb. */
 
+/* Light mode: black ink on white. Dark mode (below): white ink on black. */
 :root {
   --bg: #ffffff;
   --fg: #111111;
   --muted: #8c8c8c;
-  --accent: #0a0a0c; /* inky black: the color of the orb and its cells */
+  --accent: #0a0a0c;     /* the ink: the color of the orb, cells and drops */
+  --on-ink: #ffffff;     /* text that sits on the ink (the menu labels) */
+  --photo-bg: #f4f4f4;   /* photo placeholders */
+  --photo-fg: #b0b0b0;
   --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --ease: cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }
 
+:root[data-theme="dark"] {
+  --bg: #0a0a0c;
+  --fg: #ecebe7;
+  --muted: #8a8a90;
+  --accent: #f1efe9;
+  --on-ink: #0a0a0c;
+  --photo-bg: #151518;
+  --photo-fg: #55555c;
+}
+
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; background: var(--bg); }
 
 body {
   margin: 0;
@@ -23,6 +37,7 @@ body {
   font-weight: 400;
   line-height: 1.8;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.35s, color 0.35s;
 }
 
 a { color: inherit; }
@@ -124,8 +139,9 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   display: grid;
   place-items: center;
   width: 100%;
-  background: #f4f4f4;
-  color: #b0b0b0;
+  position: relative;
+  background: var(--photo-bg);
+  color: var(--photo-fg);
   font-size: 0.62rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -224,10 +240,14 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   pointer-events: none;
 }
 
-/* The ink is drawn on a WebGL canvas (see script.js). The canvas is centered
-   on the orb; script.js sets its size and position. It never catches clicks. */
-.ink-canvas {
-  position: absolute;
+/* The ink is drawn on one WebGL canvas that covers the whole screen, behind the
+   menu text and above the page. It never catches clicks. (script.js sizes it.) */
+.ink-field {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 49; /* just under the orb and its labels (50) */
   pointer-events: none;
 }
 
@@ -253,7 +273,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   font-size: 0.68rem;
   font-weight: 500;
   letter-spacing: 0.03em;
-  color: #ffffff;
+  color: var(--on-ink);
   text-decoration: none;
   opacity: 0;
   transform: scale(0.8);
@@ -315,19 +335,88 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 }
 .orb-wrap.is-inline .orb { cursor: pointer; }
 
-/* ---------- Ink spots in the page margins (inner pages) ----------
-   One canvas per gutter (the empty strip beside the text column), drawn by
-   the same shader as the orb. script.js sets their size. */
-.ink-gutter {
-  position: fixed;
-  top: 0;
-  z-index: 0;
+
+/* ---------- Project card hover ink ---------- */
+.card-ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
   pointer-events: none;
 }
-.ink-gutter.l { left: 0; }
-.ink-gutter.r { right: 0; }
+.card-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--on-ink);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0;
+  pointer-events: none;
+}
 
-main, .site-footer, .masthead { position: relative; z-index: 1; }
+/* ---------- "Now" line ---------- */
+.now {
+  margin: 0 0 0.6rem;
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  text-transform: lowercase;
+  color: var(--muted);
+}
+.now-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 0.6rem;
+  border-radius: 50%;
+  background: var(--fg);
+  vertical-align: middle;
+  animation: breathe 3s ease-in-out infinite;
+}
+.landing .now {
+  position: fixed;
+  left: 1.5rem;
+  bottom: 1.25rem;
+  margin: 0;
+  z-index: 1;
+}
+
+/* ---------- Light / dark toggle ---------- */
+.theme-toggle {
+  position: fixed;
+  top: 1.675rem;
+  right: 1.5rem;
+  z-index: 60;
+  padding: 0.2rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.theme-toggle:hover { color: var(--fg); }
+
+/* ---------- Landing intro: the letters of the name bleed in like ink ---------- */
+.landing-name .ch { display: inline-block; }
+.intro-pending .landing-name .ch { opacity: 0; }
+.intro-pending .halo { opacity: 0; } /* no ring until the orb is born */
+.intro-play .landing-name .ch {
+  animation: ink-in 0.85s cubic-bezier(0.2, 0.9, 0.3, 1.05) both;
+  animation-delay: calc(1s + var(--ci) * 0.05s);
+}
+@keyframes ink-in {
+  from { opacity: 0; filter: blur(7px); transform: translateY(8px) scale(1.5); }
+  55%  { opacity: 1; }
+  to   { opacity: 1; filter: blur(0); transform: none; }
+}
 
 /* ---------- Load-in ---------- */
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
