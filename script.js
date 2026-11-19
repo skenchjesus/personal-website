@@ -147,6 +147,8 @@ uniform float uHarm;             // smooth, convex shape change (0 = off)
 uniform sampler2D uText;         // the project names, drawn into a texture (6 tiles)
 uniform float uTA[6];            // how visible each cell's name is (0..1); slot 0 unused
 uniform vec3 uInk;
+uniform vec4 uBox;               // a rounded rectangle: center x, y, half width, half height (px); half width 0 = none
+uniform vec2 uBoxP;              // its corner radius and how strongly it blends in (0..1)
 varying vec2 vUv;
 
 float hash(vec2 p) {
@@ -191,6 +193,12 @@ float inkDist(vec4 s, vec2 p) {
   return d + near * e;
 }
 
+// signed distance to a rounded rectangle (negative inside)
+float boxDist(vec2 p) {
+  vec2 q = abs(p - uBox.xy) - uBox.zw + uBoxP.x;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uBoxP.x;
+}
+
 void main() {
   vec2 p = vec2((vUv.x - 0.5) * uRes.x, (0.5 - vUv.y) * uRes.y); // y down, like the page
   // Smooth union of all circles (an exponential "metaball" blend). Where two
@@ -231,6 +239,8 @@ void main() {
     if (float(i) < uSplit) sumBig += exp(-d / uK);
     else sumSmall += exp(-d / uK2);
   }
+  // the expanded project panel melts into the same ink as everything else
+  if (uBox.z > 0.0) sumBig += uBoxP.y * exp(-boxDist(p) / uK);
   float fieldBig = -uK * log(max(sumBig, 1e-6));
   float fieldSmall = -uK2 * log(max(sumSmall, 1e-6));
   float field = min(fieldBig, fieldSmall);
@@ -245,6 +255,8 @@ class InkCanvas {
     this.h = 1;
     this.res = 1; // drawing-buffer pixels per CSS pixel
     this.ta = new Float32Array(6); // how visible each cell's name is
+    this.box = new Float32Array(4);  // rounded rectangle: center x, y, half width, half height (0 = off)
+    this.boxP = new Float32Array(2); // its corner radius, blend strength
     this.gl = canvas.getContext("webgl", {
       alpha: true,
       premultipliedAlpha: true,
@@ -287,7 +299,7 @@ class InkCanvas {
     const U = (name) => gl.getUniformLocation(prog, name);
     this.u = {
       res: U("uRes"), s: U("uS"), step: U("uStep"), time: U("uTime"),
-      k: U("uK"), k2: U("uK2"), split: U("uSplit"), a: U("uA"), dry: U("uDry"), harm: U("uHarm"), ink: U("uInk"), text: U("uText"), ta: U("uTA"),
+      k: U("uK"), k2: U("uK2"), split: U("uSplit"), a: U("uA"), dry: U("uDry"), harm: U("uHarm"), ink: U("uInk"), text: U("uText"), ta: U("uTA"), box: U("uBox"), boxP: U("uBoxP"),
     };
     gl.uniform1f(this.u.k, LOOK.k);
     gl.uniform1f(this.u.k2, LOOK.k2);
@@ -348,6 +360,8 @@ class InkCanvas {
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform4fv(this.u.s, data);
       gl.uniform1fv(this.u.ta, this.ta);
+      gl.uniform4fv(this.u.box, this.box);
+      gl.uniform2fv(this.u.boxP, this.boxP);
       gl.uniform1f(this.u.step, step);
       gl.uniform1f(this.u.time, time);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -409,14 +423,20 @@ function drawLabelAtlas(texts) {
     const cx = (i % 3) * TILE + TILE / 2;
     const cy = Math.floor(i / 3) * TILE + TILE / 2;
     const lineH = size * 1.25;
+    // a single long word can't wrap, so shrink the whole label just enough to fit the orb
+    const fit = Math.min(1, maxW / Math.max(...lines.map(widthOf)));
+    c.save();
+    c.translate(cx, cy);
+    c.scale(fit, fit);
     lines.forEach((ln, j) => {
-      let x = cx - widthOf(ln) / 2;
-      const y = cy + (j - (lines.length - 1) / 2) * lineH;
+      let x = -widthOf(ln) / 2;
+      const y = (j - (lines.length - 1) / 2) * lineH;
       for (const ch of ln) {
         c.fillText(ch, x, y);
         x += c.measureText(ch).width + track;
       }
     });
+    c.restore();
   });
   return cv;
 }
@@ -457,10 +477,15 @@ const smoothstep = (a, b, v) => {
 // orbs). Each links to its card on the Projects page: give that card a matching
 // id in projects.html (for example id="nibble").
 const MAX_CELLS = 5;
+// Drag an orb onto the main orb (or tap it) and these details appear:
+// role, year and summary are the placeholders to replace with the real thing.
 const PROJECTS = [
-  { name: "Nibble", href: "projects.html#nibble" },
-  { name: "Project Two", href: "projects.html#project-two" },
-  { name: "Project Three", href: "projects.html#project-three" },
+  { name: "Nibble", href: "projects.html#nibble", role: "Design & development", year: "2026",
+    summary: "Placeholder: one sentence about what Nibble is and who it is for." },
+  { name: "Orangeball", href: "projects.html#orangeball", role: "Your role", year: "2026",
+    summary: "Placeholder: one sentence about this project." },
+  { name: "Project Three", href: "projects.html#project-three", role: "Your role", year: "2026",
+    summary: "Placeholder: one sentence about this project." },
 ].slice(0, MAX_CELLS);
 
 const POSITIONS = [
@@ -620,7 +645,29 @@ PROJECTS.forEach((p, i) => {
   labels.appendChild(li);
 });
 
-wrap.append(orb, labels);
+// The details panel: a hint while the orbs are out, the project's details once
+// one has been dropped into the main orb. It lives inside the wrap so it always
+// travels with the orb; placeDetail() decides which side it opens on.
+const detail = document.createElement("div");
+detail.className = "orb-detail";
+detail.innerHTML =
+  '<p class="orb-hint">drag a project onto the orb</p>' +
+  '<div class="detail-card" role="region" aria-label="Project details" aria-live="polite">' +
+  '<h2 class="d-title"></h2><p class="d-meta"></p><p class="d-sum"></p>' +
+  '<a class="d-link"><span>view project</span> <span class="arrow">&#8599;&#xFE0E;</span></a></div>';
+const dCard = detail.querySelector(".detail-card");
+const dTitle = detail.querySelector(".d-title");
+const dMeta = detail.querySelector(".d-meta");
+const dSum = detail.querySelector(".d-sum");
+const dLink = detail.querySelector(".d-link");
+
+// The expanded project panel: the ink rectangle itself is drawn by the shader; this
+// invisible box just catches the click that shrinks it back into the orb.
+const panel = document.createElement("div");
+panel.className = "orb-panel";
+panel.setAttribute("aria-hidden", "true");
+
+wrap.append(orb, labels, panel, detail);
 
 // Restore saved position (storage can be blocked, so guard it)
 let pos = "bottom-center";
@@ -668,7 +715,19 @@ let resScale = 0;   // the drawing-buffer scale in use right now (0 = not chosen
 let resCap = 1;     // the best scale this screen should use
 const PIXEL_BUDGET = 1.8e6;
 
+// How far the expanded panel sits from the screen edges (set in style.css, read here
+// so the ink rectangle and the click box always agree).
+const panelGeom = { pad: 16, top: 80, bottom: 56 };
+function readPanelGeom() {
+  const cs = getComputedStyle(root);
+  ["pad", "top", "bottom"].forEach((k) => {
+    const v = parseFloat(cs.getPropertyValue("--panel-" + k));
+    if (v >= 0) panelGeom[k] = v;
+  });
+}
+
 function sizeField() {
+  readPanelGeom();
   W = root.clientWidth;
   H = root.clientHeight;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -685,8 +744,8 @@ sizeField();
 //  - Landing page (orb in the middle): a full 360° ring, 72° apart.
 //  - Floating orb: a full ring would run off the screen near an edge, so the
 //    cells share an arc that faces into the page, still evenly spaced.
-const CELL = 68; // cell diameter, px (matches the CSS)
-const GAP = 16;  // minimum space between neighbouring cells, px
+const CELL = 84; // cell diameter, px (matches the CSS). The carved names scale with it.
+const GAP = 32;  // minimum space between neighbouring cells, px (enough that they stay separate pebbles)
 const N = PROJECTS.length;
 
 // [first angle, last angle] for each anchor, listed so pages read in order
@@ -707,7 +766,7 @@ function layoutCells() {
   if (inline) {
     start = -90;      // first page straight above the orb
     step = 360 / N;   // 72° apart
-    radius = 108;
+    radius = 128;
   } else {
     const [from, to] = ARCS[pos];
     step = N > 1 ? (to - from) / (N - 1) : 0;
@@ -716,7 +775,7 @@ function layoutCells() {
     // chord between neighbours = 2 * r * sin(step / 2), and we want
     // chord >= CELL + GAP.
     const halfStep = (Math.abs(step) / 2) * (Math.PI / 180);
-    radius = N > 1 ? Math.max(112, (CELL + GAP) / (2 * Math.sin(halfStep))) : 130;
+    radius = N > 1 ? Math.max(132, (CELL + GAP) / (2 * Math.sin(halfStep))) : 150;
   }
 
   const links = wrap.querySelectorAll(".labels li");
@@ -728,6 +787,15 @@ function layoutCells() {
     links[i].style.setProperty("--x", x.toFixed(1) + "px"); // labels use CSS
     links[i].style.setProperty("--y", y.toFixed(1) + "px");
   }
+  placeDetail();
+}
+
+// The details open toward the middle of the page: below a top orb, above a bottom
+// orb, and lined up with the orb's own edge so they never run off the screen.
+function placeDetail() {
+  const [row, col] = inline ? ["top", "center"] : pos.split("-");
+  detail.dataset.v = row === "top" ? "below" : "above";
+  detail.dataset.h = col;
 }
 layoutCells();
 
@@ -765,6 +833,174 @@ function startCells(open) {
     c.dur = reduceMotion ? 1 : open ? 1000 : 500;
   });
 }
+
+// =====================================================================
+// DOCKING: drag a project orb onto the main orb (or just tap it) and the main
+// orb swallows it; the project's details appear beside it. Tap the main orb to
+// let it go and bring the other projects back.
+//  held[i]: where a finger is holding orb i (x, y from the main orb's center),
+//           w = how much that grip overrides its normal spot, dock = how far it
+//           has melted into the main orb.
+// =====================================================================
+const DOCK_RADIUS = 72; // let go this close to the main orb's center and it docks
+const held = PROJECTS.map(() => ({ x: 0, y: 0, tx: 0, ty: 0, w: 0, tw: 0, dock: 0, tdock: 0 }));
+let carry = null;   // the orb being dragged right now: { i, id, sx, sy, moved }
+let docked = -1;    // index of the docked project, or -1
+let nearDock = false;
+let hintSeen = false;
+try { hintSeen = !!localStorage.getItem("dock-hint-seen"); } catch (e) {}
+if (hintSeen) wrap.classList.add("hint-seen");
+
+function dock(i, fromKeyboard) {
+  const h = held[i];
+  // start the melt from wherever the orb is right now (on its ring spot, or in a finger)
+  h.x = cellPos[i].x * cellAnim[i].p * (1 - h.w) + h.x * h.w;
+  h.y = cellPos[i].y * cellAnim[i].p * (1 - h.w) + h.y * h.w;
+  h.w = 1;
+  h.tw = 1;
+  h.tx = h.ty = 0;
+  h.tdock = 1;
+  docked = i;
+  nearDock = false;
+
+  const p = PROJECTS[i];
+  dTitle.textContent = p.name;
+  dMeta.textContent = p.role + " \u00b7 " + p.year;
+  dSum.textContent = p.summary;
+  dLink.href = p.href;
+  wrap.classList.add("is-docked");
+  orb.setAttribute("aria-label", canExpand ? "Open " + p.name : "Release " + p.name + " and show all projects");
+
+  if (!hintSeen) {
+    hintSeen = true;
+    wrap.classList.add("hint-seen");
+    try { localStorage.setItem("dock-hint-seen", "1"); } catch (e) {}
+  }
+  setOpen(false); // the other orbs fold back into the main one
+  // the labels are about to vanish, so a keyboard user's focus moves to the main orb
+  // (a finger or mouse needs no focus, and would just get a focus ring)
+  if (fromKeyboard) orb.focus({ preventScroll: true });
+}
+
+function undock(reopen) {
+  if (docked < 0) return;
+  collapse(true); // the whole card is fading away anyway, so no slide
+  const h = held[docked];
+  h.tw = 0;
+  h.tdock = 0;
+  docked = -1;
+  wrap.classList.remove("is-docked");
+  orb.setAttribute("aria-label", inline ? "Projects" : "Projects. Drag to move.");
+  if (reopen) setOpen(true);
+  wake();
+}
+
+// EXPANDING: tap the docked orb and it swells into a rectangle that spans the screen
+// (the shader draws it, blended with the orb so it flows out of it), while the
+// project's details slide down to the bottom edge. Tap the panel to fold it back.
+const ex = { t: 0, on: false }; // t = progress 0..1 (eased in the frame loop)
+const canExpand = !!field.gl;   // needs the shader; without WebGL a tap just releases the project
+
+// The card moves between two layouts (under the orb / along the panel's bottom edge). Measure
+// both and slide it from one to the other (FLIP), fading in so the re-flowed text doesn't jump.
+function slideCard(before) {
+  const after = dCard.getBoundingClientRect();
+  const dx = before.left - after.left;
+  const dy = before.top - after.top;
+  dCard.classList.add("flip");
+  const a = dCard.animate(
+    [
+      { transform: `translate(${dx}px, ${dy}px)`, opacity: 0 },
+      { opacity: 1, offset: 0.35 },
+      { transform: "none", opacity: 1 },
+    ],
+    { duration: reduceMotion ? 1 : 760, easing: "cubic-bezier(0.65, 0, 0.25, 1)" }
+  );
+  a.onfinish = a.oncancel = () => dCard.classList.remove("flip");
+}
+
+function expand() {
+  if (docked < 0 || ex.on || !canExpand) return;
+  const before = dCard.getBoundingClientRect();
+  ex.on = true;
+  wrap.classList.add("is-expanded");
+  // A touch tap is followed by a synthetic click on whatever is under the finger. Keep the
+  // new panel inert for a moment so that click can't land on it and fold it straight back.
+  wrap.classList.add("is-settling");
+  clearTimeout(ex.settle);
+  ex.settle = setTimeout(() => wrap.classList.remove("is-settling"), 450);
+  orb.setAttribute("aria-label", "Close " + PROJECTS[docked].name);
+  slideCard(before);
+  wake();
+}
+
+function collapse(skipSlide) {
+  if (!ex.on) return;
+  const before = dCard.getBoundingClientRect();
+  ex.on = false;
+  wrap.classList.remove("is-expanded");
+  if (docked >= 0) orb.setAttribute("aria-label", "Open " + PROJECTS[docked].name);
+  if (!skipSlide) slideCard(before);
+  wake();
+}
+
+// the docked orb's tap / Enter: swell open, or (without WebGL) just let the project go
+function toggleDocked() {
+  if (!canExpand) undock(true);
+  else if (ex.on) collapse();
+  else expand();
+}
+panel.addEventListener("click", () => collapse());
+dCard.addEventListener("click", (e) => {
+  if (ex.on && !(e.target instanceof Element && e.target.closest("a"))) collapse();
+});
+
+// Press an orb: a small move is a drag (it follows the finger), no move is a tap.
+labels.addEventListener("pointerdown", (e) => {
+  const a = e.target instanceof Element && e.target.closest("a");
+  if (!a || (e.pointerType === "mouse" && e.button !== 0)) return;
+  carry = { i: [...labels.children].indexOf(a.parentNode), id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
+  a.setPointerCapture(e.pointerId);
+});
+
+labels.addEventListener("pointermove", (e) => {
+  if (!carry || e.pointerId !== carry.id) return;
+  if (!carry.moved) {
+    if (Math.hypot(e.clientX - carry.sx, e.clientY - carry.sy) < DRAG_THRESHOLD) return;
+    carry.moved = true;
+    wrap.classList.add("is-carrying");
+  }
+  const r = orb.getBoundingClientRect();
+  const h = held[carry.i];
+  h.x = e.clientX - (r.left + r.width / 2);
+  h.y = e.clientY - (r.top + r.height / 2);
+  h.tw = 1;
+  nearDock = Math.hypot(h.x, h.y) < DOCK_RADIUS;
+  wake();
+});
+
+function letGo(e, cancelled) {
+  if (!carry || e.pointerId !== carry.id) return;
+  const { i, moved } = carry;
+  carry = null;
+  wrap.classList.remove("is-carrying");
+  if (!cancelled && (!moved || nearDock)) dock(i); // a tap, or dropped on the orb
+  else held[i].tw = 0;                              // dropped elsewhere: it springs back to its spot
+  nearDock = false;
+  wake();
+}
+labels.addEventListener("pointerup", (e) => letGo(e, false));
+labels.addEventListener("pointercancel", (e) => letGo(e, true));
+
+// Pointer taps are handled above, so a click here is either a keyboard press
+// (Enter on a focused orb, which has no pointer) or the tail of a drag. Both must not
+// follow the link; the keyboard press docks it. Ctrl/Cmd/Shift-click still opens normally.
+labels.addEventListener("click", (e) => {
+  const a = e.target instanceof Element && e.target.closest("a");
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  if (e.detail === 0) dock([...labels.children].indexOf(a.parentNode), true);
+});
 
 // =====================================================================
 // POINTER INK: the loose spots flee your pointer (or finger), and the orb
@@ -976,7 +1212,7 @@ function frame(now) {
   const w = (2 * Math.PI) / 9;
   const driftX = 3 * Math.sin(w * t);
   const driftY = -3.5 + 3.5 * Math.sin(w * t + 4);
-  const target = dragging ? 1.2 : isOpen() ? 0.85 : orbHovered ? 1.1 : 1;
+  const target = dragging ? 1.2 : nearDock ? 1.3 : docked >= 0 ? 1.2 : isOpen() ? 0.85 : orbHovered ? 1.1 : 1;
   blobScale += (target - blobScale) * smooth(9);
   const pulse = 1 + 0.035 * (1 - Math.cos((2 * Math.PI * t) / 4.5));
   // during the intro the orb is born when the falling drop lands
@@ -1001,8 +1237,34 @@ function frame(now) {
   fieldData.fill(0);
   const put = (i, x, y, r, seed) => setShape(fieldData, i, x - W / 2, y - H / 2, r, seed);
 
-  put(I_ORB, ox + driftX + lean.x, oy + driftY + lean.y,
-    28 * blobScale * pulse * orbIntro, 1);
+  // the panel grows out of the orb: progress eases in and out, and the orb itself
+  // is absorbed into it once the rectangle has taken over
+  ex.t = clamp01(ex.t + (ex.on ? 1 : -1) * (reduceMotion ? 1 : dt / (ex.on ? 0.85 : 0.7)));
+  const e = easeInOut(ex.t);
+  const orbR = 28 * blobScale * pulse * orbIntro;
+
+  put(I_ORB, ox + driftX + lean.x, oy + driftY + lean.y, orbR * (1 - smoothstep(0.25, 0.7, e)), 1);
+
+  if (ex.t > 0) {
+    const { pad, top, bottom } = panelGeom;
+    const rw = W - 2 * pad;
+    const rh = Math.max(0, H - top - bottom);
+    const start = orbR * 0.6; // begins hidden inside the orb
+    const eW = easeInOut(clamp01(e * 1.12)); // the width leads the height a little: more liquid
+    const hw = start + (rw / 2 - start) * eW;
+    const hh = start + (rh / 2 - start) * e;
+    const bx = ox + (pad + rw / 2 - ox) * e;
+    const by = oy + (top + rh / 2 - oy) * e;
+    const corner = Math.min(Math.min(hw, hh), start + (24 - start) * e);
+    field.box[0] = bx - W / 2;
+    field.box[1] = by - H / 2;
+    field.box[2] = hw;
+    field.box[3] = hh;
+    field.boxP[0] = corner;
+    field.boxP[1] = smoothstep(0, 0.2, e);
+  } else {
+    field.box[2] = 0; // no panel
+  }
 
   // --- cells: travel between the orb's center and their spot on the ring.
   //     The shader blends them with the orb, so a neck of ink stretches between
@@ -1018,18 +1280,28 @@ function frame(now) {
     }
     if (now < c.start + c.dur) cellsMoving = true;
     c.p = p;
-    field.ta[1 + i] = smoothstep(0.6, 0.95, p); // the name appears once the cell has mostly separated
+    // a finger (or a dock) can hold the cell away from its normal spot
+    const h = held[i];
+    h.w += (h.tw - h.w) * smooth(22);
+    h.dock += (h.tdock - h.dock) * smooth(6);
+    h.x += (h.tx - h.x) * (h.tdock ? smooth(14) : 0); // docking pulls it to the orb's center
+    h.y += (h.ty - h.y) * (h.tdock ? smooth(14) : 0);
+    if (h.tw === 0 && h.w < 0.003) h.w = 0;
+    if (Math.abs(h.w - h.tw) > 0.004 || Math.abs(h.dock - h.tdock) > 0.004) cellsMoving = true;
+    field.ta[1 + i] = smoothstep(0.6, 0.95, p) * (1 - h.dock); // the name appears once the cell has mostly separated
     hoverScale[i] += ((hoveredCell === i ? 1.1 : 1) - hoverScale[i]) * smooth(14);
     // parked cells (p near 0) shrink to nothing so they don't fatten the orb they hide in
     const grow = clamp01(p / 0.14);
-    const radius = (CELL / 2) * (0.35 + 0.65 * p) * hoverScale[i] * grow * grow * (3 - 2 * grow);
-    put(I_CELL + i, ox + cellPos[i].x * p, oy + cellPos[i].y * p, Math.max(0, radius) * orbIntro, 2 + i * 3.1);
+    const radius = (CELL / 2) * (0.35 + 0.65 * p) * hoverScale[i] * grow * grow * (3 - 2 * grow) * (1 - h.dock);
+    const cx = cellPos[i].x * p * (1 - h.w) + h.x * h.w;
+    const cy = cellPos[i].y * p * (1 - h.w) + h.y * h.w;
+    put(I_CELL + i, ox + cx, oy + cy, Math.max(0, radius) * orbIntro, 2 + i * 3.1);
   });
 
   // --- spots circle the orb, swinging in (melting into it) and out; they
   //     shrink away while the menu is open to make room for the cells.
   //     Spots flee a nearby pointer. ---
-  const spotTarget = isOpen() ? 0 : 1;
+  const spotTarget = isOpen() || ex.on ? 0 : 1;
   spotsScale += (spotTarget - spotsScale) * smooth(8);
   SPOTS.forEach((sp, i) => {
     const tt = t - sp.d; // d is a negative start offset
@@ -1111,6 +1383,8 @@ function frame(now) {
   // Are we at rest? If so the loop drops to ~30fps until something wakes it.
   busy =
     dragging ||
+    carry ||
+    ex.t !== (ex.on ? 1 : 0) ||
     cellsMoving ||
     introT < 99 ||
     pointerNear ||
@@ -1128,13 +1402,6 @@ labels.addEventListener("pointerover", (e) => {
   wake();
 });
 labels.addEventListener("pointerleave", () => { hoveredCell = -1; wake(); });
-
-// Tapping a project while you're already on the Projects page scrolls to it
-// (the browser handles the #link); just close the menu behind it.
-labels.addEventListener("click", (e) => {
-  const a = e.target.closest("a");
-  if (a && a.pathname.split("/").pop() === here) setOpen(false);
-});
 
 addEventListener("resize", () => {
   sizeField();
@@ -1218,6 +1485,8 @@ function endPress() {
     const r = wrap.getBoundingClientRect();
     wrap.classList.remove("is-dragging");
     snapTo(nearestAnchor(r.left + r.width / 2, r.top + r.height / 2));
+  } else if (docked >= 0) {
+    toggleDocked(); // swell the project open (or fold it back)
   } else {
     setOpen(!isOpen());
   }
@@ -1233,10 +1502,10 @@ orb.addEventListener("pointercancel", () => {
 orb.addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
-    setOpen(!isOpen());
+    if (docked >= 0) toggleDocked();
+    else setOpen(!isOpen());
     return;
   }
-  if (e.key === "Escape") { setOpen(false); return; }
   if (inline) return; // arrow-key moving only applies to the floating orb
 
   let [row, col] = pos.split("-");
@@ -1252,9 +1521,22 @@ orb.addEventListener("keydown", (e) => {
   snapTo(`${row}-${cols[i]}`);
 });
 
+// Escape closes everything: the ring of projects and any docked details
+// (Escape steps back one level at a time: panel -> docked orb -> everything closed)
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (ex.on) { collapse(); return; }
+  if (isOpen() || docked >= 0) {
+    undock(false);
+    setOpen(false);
+  }
+});
+
 // Click anywhere else closes the menu
 document.addEventListener("pointerdown", (e) => {
-  if (isOpen() && !wrap.contains(e.target)) setOpen(false);
+  if (wrap.contains(e.target)) return;
+  if (isOpen()) setOpen(false);
+  if (docked >= 0) undock(false); // clicking away lets a docked project go (and folds its panel)
 });
 
 // Set the starting theme (reads the ink color from the CSS, so this goes last)

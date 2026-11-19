@@ -13,6 +13,10 @@
   --photo-fg: #b0b0b0;
   --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --ease: cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  /* the expanded project panel: its distance from the screen edges (script.js reads these) */
+  --panel-pad: 16px;
+  --panel-top: 80px;
+  --panel-bottom: 56px;
 }
 
 :root[data-theme="dark"] {
@@ -249,10 +253,10 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 
 .labels li {
   position: absolute;
-  left: -34px; /* centered on the anchor, then moved out to its spot */
-  top: -34px;
-  width: 68px;
-  height: 68px;
+  left: -42px; /* centered on the anchor, then moved out to its spot */
+  top: -42px;
+  width: 84px;
+  height: 84px;
   transform: translate(var(--x), var(--y));
 }
 
@@ -265,7 +269,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   border-radius: 50%;
   text-align: center;
   line-height: 1.2;
-  font-size: 0.66rem;
+  font-size: 0.82rem;
   font-weight: 500;
   letter-spacing: 0.03em;
   color: var(--on-ink);
@@ -285,6 +289,168 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
     transform 0.6s var(--ease) calc(var(--i) * 90ms + 550ms);
 }
 .labels a[aria-current="page"] { font-weight: 700; }
+/* The orbs can be dragged (onto the main orb) as well as tapped */
+.labels a {
+  cursor: grab;
+  touch-action: none;           /* so a finger drags the orb instead of scrolling the page */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;  /* no iOS link preview on long-press */
+}
+.orb-wrap.is-carrying .labels a { cursor: grabbing; }
+
+/* ---------- Project details: a hint, then the docked project ---------- */
+/* A zero-size anchor at the orb's center, like .menu-box; the hint and the
+   card are placed from it. data-v: opens below or above. data-h: left / center / right. */
+.orb-detail {
+  position: absolute;
+  left: 28px;
+  top: 28px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.orb-hint,
+.detail-card {
+  position: absolute;
+  margin: 0;
+  width: 17.5rem;
+  max-width: calc(100vw - 3rem);
+}
+/* the card gets a page-colored backing so it stays readable over photos */
+.detail-card {
+  box-sizing: border-box;
+  padding: 0.9rem 1rem;
+  background: var(--bg);
+  border-radius: 14px;
+}
+/* horizontal: line up with the orb's own edge so nothing runs off the screen */
+.orb-detail[data-h="center"] .orb-hint,
+.orb-detail[data-h="center"] .detail-card { left: 0; translate: -50% 0; text-align: center; }
+.orb-detail[data-h="left"] .orb-hint,
+.orb-detail[data-h="left"] .detail-card { left: -44px; text-align: left; }
+.orb-detail[data-h="right"] .orb-hint,
+.orb-detail[data-h="right"] .detail-card { right: -44px; text-align: right; }
+/* vertical: the card sits just beside the orb, the hint beyond the ring of projects */
+.orb-detail[data-v="below"] .detail-card { top: 46px; }
+.orb-detail[data-v="below"] .orb-hint    { top: 198px; }
+.orb-detail[data-v="above"] .detail-card { bottom: 46px; }
+.orb-detail[data-v="above"] .orb-hint    { bottom: 198px; }
+
+.orb-hint {
+  font-size: 0.6rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+/* shown once the projects are out, until you've docked one (then you know how) */
+.orb-wrap.is-open:not(.hint-seen) .orb-hint { opacity: 1; transition-delay: 1.4s; }
+
+.detail-card {
+  opacity: 0;
+  translate: 0 6px;
+  pointer-events: none;
+  transition: opacity 0.3s, translate 0.5s var(--ease);
+}
+.orb-detail[data-h="center"] .detail-card { translate: -50% 6px; }
+.orb-detail[data-v="above"] .detail-card { translate: 0 -6px; }
+.orb-detail[data-h="center"][data-v="above"] .detail-card { translate: -50% -6px; }
+.orb-wrap.is-docked .detail-card {
+  opacity: 1;
+  pointer-events: auto;
+  translate: 0 0;
+  transition-delay: 0.25s;
+}
+.orb-wrap.is-docked .orb-detail[data-h="center"] .detail-card { translate: -50% 0; }
+
+.d-title { margin: 0 0 0.25rem; font-size: 0.95rem; font-weight: 700; letter-spacing: -0.01em; }
+.d-meta {
+  margin: 0 0 0.6rem;
+  font-size: 0.6rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.d-sum { margin: 0 0 0.7rem; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
+.d-link {
+  font-size: 0.85rem;
+  color: var(--fg);
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+  padding-bottom: 1px;
+}
+.d-link:hover { color: var(--accent); }
+
+/* ---------- Expanded project panel ----------
+   The ink rectangle is drawn by the shader. These rules move the card onto its
+   bottom edge and turn its text to the on-ink color. */
+.orb-panel {
+  position: fixed;
+  left: var(--panel-pad);
+  right: var(--panel-pad);
+  top: var(--panel-top);
+  bottom: var(--panel-bottom);
+  border-radius: 24px;
+  pointer-events: none;
+  cursor: pointer;
+}
+/* the panel catches the click now (but not in the first moments: see is-settling in script.js) */
+.orb-wrap.is-expanded:not(.is-settling) .orb-panel { pointer-events: auto; }
+.orb-wrap.is-expanded:not(.is-settling) .orb { pointer-events: none; }
+
+/* the text hands over to the on-ink color while the panel is covering it */
+.d-title, .d-meta, .d-sum, .d-link { transition: color 0.35s ease 0.3s; }
+.orb-wrap.is-expanded .d-title,
+.orb-wrap.is-expanded .d-link { color: var(--on-ink); }
+.orb-wrap.is-expanded .d-meta,
+.orb-wrap.is-expanded .d-sum { color: var(--on-ink); opacity: 0.62; }
+.orb-wrap.is-expanded .d-link:hover { opacity: 0.7; }
+
+/* (the long selector beats the placement rules for every orb position) */
+.orb-wrap.is-expanded .orb-detail[data-h][data-v] .detail-card {
+  position: fixed;
+  top: auto;
+  right: calc(var(--panel-pad) + 1.75rem);
+  bottom: calc(var(--panel-bottom) + 1.6rem);
+  left: calc(var(--panel-pad) + 1.75rem);
+  width: auto;
+  max-width: none;
+  padding: 0;
+  background: none;
+  translate: none;
+  text-align: left;
+  opacity: 1;
+  pointer-events: auto;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 26rem) minmax(0, 1fr);
+  grid-template-areas: "title sum link" "meta sum link";
+  align-items: end;
+  column-gap: 2rem;
+  transition: none;
+}
+.orb-wrap.is-expanded .d-title { grid-area: title; margin: 0; font-size: 1.4rem; }
+.orb-wrap.is-expanded .d-meta  { grid-area: meta; margin: 0.35rem 0 0; }
+.orb-wrap.is-expanded .d-sum   { grid-area: sum; margin: 0; font-size: 0.95rem; }
+.orb-wrap.is-expanded .d-link  { grid-area: link; justify-self: end; align-self: end; font-size: 0.95rem; }
+
+.orb-wrap.is-settling.is-expanded .orb-detail[data-h][data-v] .detail-card { pointer-events: none; }
+
+/* while the card is sliding (script.js), only the color hand-over is animated by CSS */
+.detail-card.flip { transition: background-color 0.3s; background-color: transparent; }
+
+@media (max-width: 720px) {
+  .orb-wrap.is-expanded .orb-detail[data-h][data-v] .detail-card {
+    grid-template-columns: 1fr;
+    grid-template-areas: "title" "meta" "sum" "link";
+    row-gap: 0.4rem;
+  }
+  .orb-wrap.is-expanded .d-sum  { margin-top: 0.6rem; }
+  .orb-wrap.is-expanded .d-link { justify-self: start; margin-top: 0.8rem; }
+}
 
 
 /* ---------- Landing page: just the orb and the name ---------- */
@@ -506,7 +672,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
-.look-calm .labels a { letter-spacing: 0.14em; text-transform: uppercase; font-size: 0.58rem; }
+.look-calm .labels a { letter-spacing: 0.14em; text-transform: uppercase; font-size: 0.72rem; }
 .look-calm .name-menu ul { gap: 1.5rem; }
 .look-calm .now { max-width: none; white-space: nowrap; }
 
