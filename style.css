@@ -58,7 +58,7 @@ a { color: inherit; }
   margin-top: 1.675rem; /* was 2.5rem: 33% less, matching the landing page */
   text-decoration: none;
   font-size: 0.7rem;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: lowercase;
 }
@@ -159,6 +159,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   transition: opacity 0.3s;
 }
 .project + .project { margin-top: 6rem; }
+.project { scroll-margin-top: 4rem; }
 .projects:hover .project { opacity: 0.35; }
 .projects .project:hover { opacity: 1; }
 
@@ -199,7 +200,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .orb-wrap[data-pos="top-center"]    { top: 24px;    left: 0; right: 0; margin: 0 auto; }
 .orb-wrap[data-pos="bottom-center"] { bottom: 24px; left: 0; right: 0; margin: 0 auto; }
 
-/* The button is just the hit target (+ halo). It sits above the blobs. */
+/* The button is just the hit target. It sits above the ink. */
 .orb {
   position: relative;
   z-index: 2;
@@ -216,24 +217,15 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .orb-wrap.is-dragging .orb { cursor: grabbing; }
 .orb-wrap.is-inline .orb { cursor: pointer; }
 
-.halo {
-  position: absolute;
-  inset: 0;
-  border: 1px solid var(--accent);
-  border-radius: 58% 42% 55% 45% / 47% 58% 42% 53%;
-  pointer-events: none;
-  animation: halo 4.5s ease-out infinite;
-}
-
 /* A square canvas centered on the orb, big enough for the whole ring.
    Everything inside is positioned from its center (50% / 50%). It never
    catches clicks (only the labels do, once open). */
 .menu-box {
   position: absolute;
-  left: -252px;   /* orb center (28px) minus half the canvas (280px) */
-  top: -252px;
-  width: 560px;
-  height: 560px;
+  left: 28px;   /* the orb's center: a zero-size anchor, so it can't stretch the page sideways */
+  top: 28px;
+  width: 0;
+  height: 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -257,8 +249,8 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 
 .labels li {
   position: absolute;
-  left: calc(50% - 34px);
-  top: calc(50% - 34px);
+  left: -34px; /* centered on the anchor, then moved out to its spot */
+  top: -34px;
   width: 68px;
   height: 68px;
   transform: translate(var(--x), var(--y));
@@ -269,8 +261,11 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   place-items: center;
   width: 100%;
   height: 100%;
+  padding: 0 0.55rem;
   border-radius: 50%;
-  font-size: 0.68rem;
+  text-align: center;
+  line-height: 1.2;
+  font-size: 0.66rem;
   font-weight: 500;
   letter-spacing: 0.03em;
   color: var(--on-ink);
@@ -291,10 +286,6 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 }
 .labels a[aria-current="page"] { font-weight: 700; }
 
-@keyframes halo {
-  0%   { transform: scale(1);   opacity: 0.55; }
-  100% { transform: scale(1.7); opacity: 0; }
-}
 
 /* ---------- Landing page: just the orb and the name ---------- */
 .landing-main {
@@ -319,7 +310,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   margin: 0;
   font-size: 1.0125rem; /* 25% smaller than the old 1.35rem */
   text-transform: lowercase;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.015em;
   animation: rise 1s var(--ease) both;
 }
@@ -385,11 +376,99 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   z-index: 1;
 }
 
+/* ---------- Name menu: hover your name (or press it to pin) and the menu extends sideways ---------- */
+.name-row { display: flex; align-items: center; gap: 0.5rem; }
+.name-row.on-page { margin-top: 1.675rem; }
+.name-row.on-page .masthead { margin-top: 0; }
+
+/* The name is a button: it looks like plain text, and pressing it pins the menu open */
+/* The name is a button: it looks like plain text, and pressing it pins the menu open */
+.name-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.landing-name .name-btn { font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.masthead { font-family: inherit; }
+.name-row.is-pinned .name-btn { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }
+/* on the landing page the letters are separate pieces (for the intro), so mark the pinned name with a line instead */
+.landing-name .name-btn { border-bottom: 1px solid transparent; padding-bottom: 2px; transition: border-color 0.3s; }
+.name-row.on-landing.is-pinned .name-btn { text-decoration: none; border-bottom-color: currentColor; }
+
+/* the menu slides out sideways from beside the name */
+.name-menu {
+  max-width: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transition: max-width 0.6s var(--ease), visibility 0s linear 0.6s;
+}
+.name-row.is-open .name-menu {
+  max-width: 22rem;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.name-menu ul {
+  display: flex;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0 0.25rem;
+  list-style: none;
+  white-space: nowrap;
+}
+.name-menu li {
+  opacity: 0;
+  transform: translateX(-12px);
+  transition: opacity 0.2s, transform 0.3s;
+}
+.name-row.is-open .name-menu li {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.4s calc(var(--i) * 70ms + 120ms),
+    transform 0.55s var(--ease) calc(var(--i) * 70ms + 120ms);
+}
+.name-menu a {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  text-decoration: none;
+  color: var(--muted);
+  transition: color 0.2s;
+}
+.name-menu a:hover { color: var(--fg); }
+.name-menu a[aria-current="page"] { color: var(--fg); font-weight: 600; }
+
+/* on narrow screens the menu drops onto its own line so it never crowds the toggle */
+@media (max-width: 560px) {
+  .name-row { flex-wrap: wrap; }
+  .name-menu { flex-basis: 100%; }
+}
+
+/* ---------- Logo (top-right corner, links home) ----------
+   The logo image is used as a mask, so the shape takes the page's text color
+   and flips automatically in dark mode. (logo.png is the same file.) */
+.site-logo {
+  position: fixed;
+  top: 1.6rem;
+  right: 1.5rem;
+  z-index: 60;
+  width: 2.85rem;   /* the logo is 2.18 times wider than tall */
+  height: 1.31rem;
+  background: var(--fg);
+  -webkit-mask: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAacAAADCCAYAAADtoQ3FAAAOcElEQVR42u3debBf4xnA8e9NLBFr7SRiqdgjtlTQ0CBCRImIJQ1Sa8RSWyqWRtRO7RLLoEir9ggStTSx1nSqtKIzltCi2qKMqa0d2ts/zo3exN1+v99Z3/f7mXlmzAi593me931+99xz3gOSJEmSJEmSJEmSJEmSJClb3U2BUtYDWBdYH3gb2BboCXwM/Mf0KGBLAF+27KvNpqMxTaZAKRgJDAW2Azbq4M/9EXgSeBiYYdpUYZsCQ4CBQL+WD2OtfQC8AcwFngUeBd40bVL2egMXt3xCrDfOA1Y2laqIZYGTgRfq7Pc5wFjTKGVnEsnli+YU4nNgoilVyZ2bUr83A685pKR09W+5RNGcQTzexqURqWjHZNTvzSSXtnubYqkxe2W4SFvHUFOtEtgzp35/BxhsuqX6jMppoc6P4aZcBdkCmJ5zvzcDu5t6qTbbF7BQPwcGmHrlaCXgygJ6vXXY81IXLQPMK2ihvggsYgmUgwkFD6X5MRdYzHJInbux4MV6tSVQhg4oyVBqHVMsi9SxYSVZrDtYCqXs2yQPgjeXNLaxRFL7yrRYpTSsCdxQ4qE0P+6wVFLbjivZYj3MkqgB3YAzKzCUWsdalk1a0AolXaxLWBrV4dCKDaX5cYqlkxZ0dUkX60WWRjXYpaJDaX48ZQml/xtY8gXb3xKpExsCt1V8MHm1QFrIwyVfrPdZIrVjKeDCQIaSD+VKrRxUkQU7ylKJ/A5nLTI8xkt4N1O1Fq0E+R1GXFQcEvumJP24Yl/vaZYsaluSXOKdHvj3uYqlVszWr+inyjUtXXRWBq4K/Kel1nGZPzkpZmf5dYtqHM76Lsnvl2LxiWVXrIZX/JPlEEuIh7OGGz6IKzw/r7qhMA0CHol4MDUDB9sGitGJgSzg8ZYyKGtR/KtayhJb2g4iwl8sh7SIl7WklbcIMNmB9FW8ZksoRtcEtpAvt6R4OGtYMdG2UGy2C3Qxe9QLHs4aUEjReSzQxTzL0lbGRsAvHEDtho9JKDpjA1/Uoy1xqS1N8uoTB1DH0cNWUUwW9XKICnSsQ6dLcYytoticF8ninmyp8XBWP1xJVOUaf0wLvK8lpwyHs85w2NQU37VtFJu7I1vkt1lyijxJ+2oHTc1xr62j2OwZ6WLf3dLn7hSHTN2xue2j2Hj9Xlkb7XBpKK6whRSbkyNf9MfbAmR9OOujDpeGYwVbSTFZzUVPM7CSrYCHs5Y3TrKdFJvrXfg0A1NtBdI8nPUse8pLz1K9tnfRLxDb2RINO8w+cjBJjZrjwl8gHrMl6jbU/nEwSfj6gcxirK1BrQ9u327fOJyK0mQKgtID+Nw0tGsx4AvTQGeHs04iudNT7ruF6WYKgjLZFHTIVxF07Djgnw4mSWnq56WSLsXGtsrXjLAvvJwnZeVeF36X4i5b5StbAQ/YEw4nKSt7u+hrir3wcNYp9kHuMcKtSrFx4fsJtqsmWvtC4mm3KbwhgvhOglbtJkT2/X6vZZM839JT1IktUjR6+4m0oehFHKeFPGatC41PgO5uV4rJDS78huKGgHtjbeCn1rgUcbtblWIy2EWfSgwmvMNZz7aupYpxblf4pDJx3QQh10Frh+PvNspoIPAb04A3RETgCFNgPlvZteXDioOpnOaZAn9yikFP4FPTkLqlKpjXjUnOwdvX8rnP+pOT8Hw4PJewWMsAFwMvOZgklcFm+MvlLGPzCvTAD6yTD3xLZXOfCz3TmIFHVBnpx8puXQrZKBd5LrF/yeo+ALjfulQ6tnX7EoHfOm7kE8uXoN6rAlOtRRAx3u0Lb4gI1BmmIFfXFfz3nwr8DTjKUhDKEVJScLbwk2chcVkBtR5j3oOMj/F2cgXoGRd3YXFpTjXeAQ9nDT3GuJUpJL4Qrvi4g+S5oiysg4ezxhJPuZ2JgN7T5KIuT4xMsbaL4uGsMcYotzVV3XgXcinjARo7xXxx4ATz6J2gUhUd7wKuRJxEcrZdZxYDdgOuNWcGMM0tDg8krKDzgYmmoVLeJTnj7k3gQ+BLYAlgFaAvsKUp0kJuAg41DQ6nKlgNuAbY01RIUdgbmG4a2ud77Ys3huR28Q1MhRSN/Uje8zTXVDicKOGZadeQnAYgKc6fnroBj5sKvKxXAtsCRwOjTYUkYA5wOvCsqXA45W11YARwtamQ1I5pJFdTHFIOp0wsAqwL9CO5dLc9sLVpkdRFzwOzgCeBF4B/OJxo+HywbYANgV7A0sC37DNJIuSzP98nubnj9yS/P3unDMOpH3AkyQvaVrBOkoS/Q0vOjJxWxHBaETgXOMI6SJLa8CIwmTqf52qq8/bHqSRPwEuS1JFrqONtwLUOp5OBi821JKkGT5Ccyv5+FsNpIsnZb5Ik1eo5YAjwUZrDaQyepitJasxDwDBSOr5oXWAmyQvSJEmqV1+SZ0HnpPGT013APuZUkkROz9h26+TfD3UwSZJSdm+jw+kYcyhJStkIYPN6h1MfYLg5lCRlYHS9w2mYuZMkZWR4vcNpO3MnScrIBiSvE6p5OPUzd5KkDG1Sz3Ba07xJkjLUp57htJx5kyRlaLl6byWXJCl3HQ2nj0yPJClDH9UznN40b5KkDL1Vz3Caa94kSRl6qZ7h9Ix5kyRl5GXgr/UMp1nmTpKUkQep84aIt4AHzJ8kKQO3NXIq+RTzJ0lK2XTgBRp4E+7rwKbAhuZSkpSSjWjwfU4ApwCfmUtJUgrO6cof6t6FP/Mh8DbJy6EkSarXL4FD0xpOAC8C/wZ2NreSpDo8B+wF/CvN4QTwNMnlvSHmWJJUgydbBtMHXf0Putf4F/ya5Ine7wBLmm9JUieuA/YBPiWlg1/bcw+wMXC9OZck0f4ReHsD4+r5j5sa/Ms3BY4ADgCWtxaSFL05wM3ArY38T5pS/IIGA1uT3L/eC1gaGGCdRPinKvcxDYrUM8D7wBvA88ATwF/S+B83Ee7bFfsDg4DdgG3tIaXsVeBsYFHgJtMRlD+0bLK/bfnn1+jiHWZSrfoDU4Fmw2gwPgNOXai/fmVegogJwDfdLlWETYAZLkKjzpgCrNpGXw0yN5WNGcAubo0qi+NdlEaNG9hWnfTU9eapUjEb2NGtUGW0G/CJi9ToIH5H8uBgV6zecsnPvJU/jnH7U9kNInkwzAVrtI736tzAfmjuSh1P4BsWVCF7uGiNVnEhjZ1+MtccljKuc6tTFU108UYfPwc2SKGXRprL0sU5bnGqstku4mgv9eycwVs+zW05YpJbm6ruKBdyVPE6MJbsnqszx8XHxW5rCsWdLugo4owceukn5rnQuNPtTCHZyUUdfOyRUy8tBfzdfBcS84Bl3c4Umpdd3EHG+AJ6aZx5LySGuY0pRJe4uIOK84GeFHtqs3XI94gpKUh7usCDiJ8B65Wgn4ZYi1zD98opWH1c4JWPnUrWU7dYk1ziWLevcDSZgjY1m4JK+j7JGzjLZm2SW9ddb+5n6qJupkAB+FHLxnRzSb++PwGTLRNZH+QsRfGTk1H+uB5Yo0J99Zo1y+z3i5LDySg8HgK2qWBfjbZ2mYRvr5XDySg89q14bz1kDVONM92uFIteLvhSxkkB9dgd1jO1EN4QEYstTEGpXAGsSPJwdCj8tJ/eZVIJT4gw8oy7gc0C7rOzrXFDMdOtCp8LiMwrlONkASJ/O/GDgX+PiwBfWOq6DQCeMw2Kxc5+Ii00xkXWbwdZ87ricrcq4fucjBziPGCJSHvuYetfc/g6DEVloIs+95jmJVT7rsY42q1KsZnpwo/6cNYiXWU/eOu4hA/eFhpjbbWvWd6+6FIMsVXkYDLSjtNtsw4dZ490GLfYInI4GWnGdUBvW8w+bDDWsj3khmCkEbOo5uGsRdrVvmkzzrA15HAyPJy1WNPsH2+CkFz4Hs5aNuvYRwvEfraEYvOICz+1uIzkjjOlY5I9RTNwv60gIjzN2MXfeNwF9Led/Kk+o/ANAXLhGzXHcNsoU/tH3l+X2AKKzUQHS0NxlC2Umwci7rOlLL9isqrDpaHDWXvYQuT94ktPp5ciMMUhU3PcCvS1dQpzKd46LhH6y8kcNl2P2cCOtk3hlsYDgSW8fm80AwfbLqUyLpK+u9FSKzYjHTgeE4N3mJY9+lhmubCNhQ9n7WWblNqOgffgqZZYsTnc4dPh4awDbZHKuAlvgpCC8apDqM0YZWtUzhqB9uJIS6vYjHEIfS1OtC3wIfLyxHRLqhg97jBa4HDWb9gS+DvUcoVnMyo6KzmQvjqcdVPbISh7B9KbF1lKxWgnBxO72wbBujeA/uxpGdWebgF/b6tEXNejgCZgpi0erDMr/vUfAXxmGRWjIyP8SelcYHFLH40L8NZxqXJOJK7DWde15NFZvKL9uoOlE95GHnTMAQZb6qgdUrGevcGSKXa7BD6YDrLEajG7Qn3rMVmK3maBDqXTLa0WMqgivTvBUkmwemBD6dqW70lqy7V4E4SET9LnFzOBrS2l6PzRiTL38QhLJP3f7XggpvAO1YLjHksjLejAig6lEyydArpasIllkRa0WMWG0qV4OKsas0fJevoCSyK17fIKDKW78XBWEeTlbE8skdqxVskH0zBLpJStX5LePsRSSB2bVMKhdKRlUYbOKLi/Z1kCiUo9RX+2lzqUk8cK6vGPgfVMv0QlLu/dAvS1DMrRmsDbBfT6KFMvUfpbbWfj4awqzkDgwxz7fbwpl+rTH5ib00I90HSrBAbk1O+HmWqpMUuSXGbLapGeZopF+Y43ui+jfn/ZqwNSukYCz6e4SK/Ew1lVbuOB91Ls+UuARU2rlI19SQ5YrWdxvgKcie+pUXX0JHn1yp8bGEpTgQ1NpZTfpY8DSV4/8AzwbhuLch5wv+9VUiCGAld04QrCPOBWkjdML2nalLUmU9Cpbi2L8b/Ap6ZDAesOrAOsBPQAviC50+8tkmeXJEmSJEmSJEmSJEmSJEmSFIz/AROspX6R16ClAAAAAElFTkSuQmCC") center / contain no-repeat;
+  mask: url("data:image/png;base64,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") center / contain no-repeat;
+  transition: background-color 0.35s, opacity 0.2s, transform 0.5s var(--ease);
+}
+.site-logo:hover { opacity: 0.7; transform: rotate(-3deg) scale(1.05); }
+
 /* ---------- Light / dark toggle ---------- */
 .theme-toggle {
   position: fixed;
   top: 1.675rem;
-  right: 1.5rem;
+  right: 5.6rem; /* leaves room for the logo in the corner */
   z-index: 60;
   padding: 0.2rem 0;
   border: 0;
@@ -407,7 +486,6 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 /* ---------- Landing intro: the letters of the name bleed in like ink ---------- */
 .landing-name .ch { display: inline-block; }
 .intro-pending .landing-name .ch { opacity: 0; }
-.intro-pending .halo { opacity: 0; } /* no ring until the orb is born */
 .intro-play .landing-name .ch {
   animation: ink-in 0.85s cubic-bezier(0.2, 0.9, 0.3, 1.05) both;
   animation-delay: calc(1s + var(--ci) * 0.05s);
@@ -417,6 +495,20 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   55%  { opacity: 1; }
   to   { opacity: 1; filter: blur(0); transform: none; }
 }
+
+/* ---------- "Calm" look: quiet, spaced capitals (add ?look=calm to the address) ---------- */
+/* (your name keeps its own style: Helvetica bold, lowercase) */
+.look-calm .name-menu a,
+.look-calm .now,
+.look-calm .theme-toggle,
+.look-calm .site-footer {
+  font-size: 0.6rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.look-calm .labels a { letter-spacing: 0.14em; text-transform: uppercase; font-size: 0.58rem; }
+.look-calm .name-menu ul { gap: 1.5rem; }
+.look-calm .now { max-width: none; white-space: nowrap; }
 
 /* ---------- Load-in ---------- */
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
