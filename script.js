@@ -537,7 +537,7 @@ PROJECTS.forEach((p, i) => {
 const detail = document.createElement("div");
 detail.className = "orb-detail";
 detail.innerHTML =
-  '<p class="orb-hint">' + (matchMedia("(pointer: coarse)").matches ? "tap or drag a project onto the orb" : "drag a project onto the orb") + "</p>" +
+  '<p class="orb-hint">' + (matchMedia("(pointer: coarse)").matches ? "tap or drag a project to the center for details" : "drag a project to the center for details") + "</p>" +
   '<div class="detail-card" role="region" aria-label="Project details" aria-live="polite">' +
   '<h2 class="d-title"></h2><p class="d-meta"></p><p class="d-sum"></p>' +
   '<a class="d-link"><span>view project</span> <span class="arrow">&#8599;&#xFE0E;</span></a></div>';
@@ -961,11 +961,15 @@ function scatterHomes() {
   // while the hint line is showing, keep orbs from covering it (it sits ~198px above/below the orb)
   let hintBox = null;
   if (!dockedThisVisit) {
-    const hy = detail.dataset.v === "above" ? -198 : 198;
+    // measure the hint as it's actually laid out (its width depends on the wording and the screen)
+    const hintEl = detail.querySelector(".orb-hint");
+    const hw = (hintEl && hintEl.offsetWidth) || 280;
+    const hh = (hintEl && hintEl.offsetHeight) || 14;
+    const hy = detail.dataset.v === "above" ? -198 - hh / 2 : 198 + hh / 2; // the line's middle
     const h = detail.dataset.h;
-    const hx0 = h === "left" ? -28 : h === "right" ? -252 : -140;
-    const hx1 = h === "left" ? 252 : h === "right" ? 28 : 140;
-    hintBox = { x0: hx0 - CELL / 2, x1: hx1 + CELL / 2, y0: hy - CELL / 2 - 14, y1: hy + CELL / 2 + 14 };
+    const hx0 = h === "left" ? -44 : h === "right" ? 44 - hw : -hw / 2;
+    const hx1 = hx0 + hw;
+    hintBox = { x0: hx0 - CELL / 2, x1: hx1 + CELL / 2, y0: hy - hh / 2 - CELL / 2 - 8, y1: hy + hh / 2 + CELL / 2 + 8 };
   }
   // The rule: every orb is at least `gap` from every other orb, and clear of the main orb.
   // We aim for MIN_SPREAD. For each target we try random layouts, then "relax" the best near-miss
@@ -1137,8 +1141,8 @@ const intro = { on: false, t0: 0 };
 
 if (nameEl) {
   // split the name into letters so each can bleed in on its own
-  // (the letters live inside the name button)
-  const nameTarget = nameEl.querySelector(".name-btn") || nameEl;
+  // (the letters live inside the name link)
+  const nameTarget = nameEl.querySelector(".name-link") || nameEl;
   const text = nameTarget.textContent.trim();
   nameTarget.setAttribute("aria-label", text);
   nameTarget.textContent = "";
@@ -1808,3 +1812,56 @@ document.addEventListener("pointerdown", (e) => {
 
 // Set the starting theme (reads the ink color from the CSS, so this goes last)
 applyTheme(theme, false);
+
+// =====================================================================
+// CURSOR: a tiny ink blob follows the mouse instead of the arrow. It swells a little over
+// anything clickable, squishes when you press, and stretches out along the way it's moving,
+// like the orbs do. (Mouse and trackpad only: phones and tablets keep their normal touch.)
+// =====================================================================
+if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
+  const blob = document.createElement("div");
+  blob.className = "cursor-blob";
+  blob.setAttribute("aria-hidden", "true");
+  const core = document.createElement("i");
+  blob.appendChild(core);
+  document.body.appendChild(blob);
+  root.classList.add("has-blob");
+
+  let x = -100, y = -100;      // where the pointer is
+  let px = x, py = y;          // where it was last frame
+  let vx = 0, vy = 0;          // smoothed speed (px/s)
+  let raf = 0, last = 0;
+  const CLICKABLE = "a, button, [role='button'], label, summary, input, select, textarea";
+
+  const tick = (now) => {
+    const dt = Math.min(0.05, (now - (last || now)) / 1000) || 0.016;
+    last = now;
+    const k = 1 - Math.exp(-dt * 18);
+    vx += ((x - px) / dt - vx) * k;
+    vy += ((y - py) / dt - vy) * k;
+    px = x;
+    py = y;
+    const speed = Math.hypot(vx, vy);
+    // stretch along the direction of travel and thin out across it (same area, like the orbs)
+    const st = reduceMotion ? 0 : Math.min(0.6, speed / 1800);
+    const ang = Math.atan2(vy, vx);
+    core.style.transform = `rotate(${ang}rad) scale(${1 + st}, ${1 / Math.sqrt(1 + st)})`;
+    if (speed > 2) raf = requestAnimationFrame(tick);
+    else { raf = 0; last = 0; vx = vy = 0; core.style.transform = ""; }
+  };
+
+  addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch") return;
+    x = e.clientX;
+    y = e.clientY;
+    blob.style.transform = `translate(${x}px, ${y}px)`;
+    blob.classList.add("on");
+    const over = e.target instanceof Element && e.target.closest(CLICKABLE);
+    blob.classList.toggle("over-link", !!over);
+    if (!raf) raf = requestAnimationFrame(tick);
+  }, { passive: true });
+  addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") blob.classList.add("down"); });
+  addEventListener("pointerup", () => blob.classList.remove("down"));
+  root.addEventListener("pointerleave", () => blob.classList.remove("on")); // left the window
+  addEventListener("blur", () => blob.classList.remove("on", "down"));
+}

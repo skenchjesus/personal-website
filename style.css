@@ -340,6 +340,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .orb-detail[data-v="above"] .orb-hint    { bottom: 198px; }
 
 .orb-hint {
+  width: max-content; /* one line when it fits; it wraps only on a narrow phone */
   font-size: 0.6rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -553,6 +554,15 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .name-row.on-page .masthead { margin-top: 0; }
 .masthead { font-family: inherit; }
 
+/* Your name is the way home on every page; hovering it grows it 10% from its center */
+.name-link { display: inline-block; color: inherit; text-decoration: none; }
+.name-link,
+.masthead { transform-origin: center; transition: transform 0.35s var(--ease); }
+@media (hover: hover) {
+  .name-link:hover,
+  .masthead:hover { transform: scale(1.1); }
+}
+
 .name-menu ul {
   display: flex;
   gap: 1.5rem;
@@ -649,4 +659,40 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: 0.01s !important; }
+}
+
+/* ---------- Cursor: a tiny ink blob instead of the arrow (mouse and trackpad only) ----------
+   It's white with "difference" blending, so it shows up as black on the paper and as white on
+   the ink (and the other way round in dark mode). script.js moves it and stretches it. */
+.has-blob,
+.has-blob * { cursor: none !important; }
+.cursor-blob {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10000;
+  pointer-events: none;
+  mix-blend-mode: difference;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.cursor-blob.on { opacity: 1; }
+.cursor-blob i {
+  position: absolute;
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  background: #fff;
+  border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%;
+  animation: blob-morph 7s ease-in-out infinite;
+  transition: width 0.3s var(--ease), height 0.3s var(--ease), margin 0.3s var(--ease), scale 0.15s;
+}
+/* over anything clickable it swells a little, and it squishes while pressed */
+.cursor-blob.over-link i { width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; }
+.cursor-blob.down i { scale: 0.7; }
+@keyframes blob-morph {
+  0%, 100% { border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%; }
+  33%      { border-radius: 44% 56% 58% 42% / 56% 44% 56% 44%; }
+  66%      { border-radius: 57% 43% 47% 53% / 44% 53% 47% 56%; }
 }
