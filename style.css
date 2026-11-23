@@ -550,7 +550,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   z-index: 1;
 }
 /* on a narrow screen there's no room beside your name: the clock moves to the bottom-right
-   corner, level with the dark/light toggle in the bottom-left */
+   corner */
 @media (max-width: 720px) {
   .landing .now { top: auto; bottom: 1.25rem; right: 1.5rem; }
 }
@@ -612,25 +612,6 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   transition: background-color 0.35s, opacity 0.2s, transform 0.5s var(--ease);
 }
 .site-logo:hover { opacity: 0.7; transform: rotate(-3deg) scale(1.05); }
-
-/* ---------- Light / dark toggle ---------- */
-.theme-toggle {
-  position: fixed;
-  bottom: 1.05rem;
-  left: 1.5rem;
-  z-index: 60;
-  padding: 0.2rem 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 0.65rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--muted);
-  cursor: pointer;
-  transition: color 0.2s;
-}
-.theme-toggle:hover { color: var(--fg); }
 
 /* ---------- Landing intro: the letters of the name bleed in like ink ---------- */
 .landing-name .ch { display: inline-block; }

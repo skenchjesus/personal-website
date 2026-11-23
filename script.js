@@ -84,12 +84,11 @@ updateNow();
 setInterval(updateNow, 1000);
 
 // ---------- Light / dark mode ----------
-// Dark mode flips the page to black and the ink to white (see the CSS
-// variables). Every visit starts from the visitor's system setting, and follows it
-// if it changes (say, at sunset). Pressing the toggle overrides it only for that
-// tab's session, so moving between pages keeps the choice but the next visit doesn't.
+// Dark mode flips the page to black and the ink to white (see the CSS variables).
+// The site simply matches the visitor's system setting, and follows it live if it
+// changes (say, a phone switching to dark at sunset).
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
-let theme = root.dataset.theme || (darkQuery.matches ? "dark" : "light");
+let theme = darkQuery.matches ? "dark" : "light";
 root.dataset.theme = theme;
 
 // Logo in the top-right corner: links home (its shape is drawn by the CSS)
@@ -98,11 +97,6 @@ logo.className = "site-logo";
 logo.href = "index.html";
 logo.setAttribute("aria-label", "Home");
 document.body.appendChild(logo);
-
-const toggle = document.createElement("button");
-toggle.className = "theme-toggle";
-toggle.type = "button";
-document.body.appendChild(toggle);
 
 const inkCanvases = []; // every ink canvas, so a theme change can recolor them
 let INK_RGB = [10 / 255, 10 / 255, 12 / 255];
@@ -114,21 +108,14 @@ function readInkColor() {
   }
 }
 
-function applyTheme(next, save) {
+function applyTheme(next) {
   theme = next;
   root.dataset.theme = next;
-  if (save) { try { sessionStorage.setItem("theme", next); } catch (e) {} }
-  toggle.textContent = next === "dark" ? "light" : "dark";
-  toggle.setAttribute("aria-label", `Switch to ${next === "dark" ? "light" : "dark"} mode`);
   readInkColor();
   inkCanvases.forEach((c) => c.setInk(INK_RGB));
 }
-toggle.addEventListener("click", () => applyTheme(theme === "dark" ? "light" : "dark", true));
-// the system switched between light and dark: follow it (and drop any manual override)
-darkQuery.addEventListener("change", (e) => {
-  try { sessionStorage.removeItem("theme"); } catch (err) {}
-  applyTheme(e.matches ? "dark" : "light", false);
-});
+// the system switched between light and dark: follow it
+darkQuery.addEventListener("change", (e) => applyTheme(e.matches ? "dark" : "light"));
 
 // =====================================================================
 // INK, DRAWN ON THE GPU (WebGL)
@@ -1174,7 +1161,7 @@ const THREAD = 3.5;      // px: how thin the strand gets just before it snaps (k
 const NECK_SNAP = 0.72;  // how far along its trip (0..1) the orb gets before the strand snaps
 const NECK_RECOIL = 420; // ms for the two snapped halves to slide back into their orbs
 const FLOAT_GAP = CELL + 40; // when the orbs spread out they start at least this far apart (center to center)
-const BOTTOM_CLEAR = 60;     // orbs stay this far above the bottom edge (clear of the toggle and the clock)
+const BOTTOM_CLEAR = 60;     // orbs stay this far above the bottom edge (clear of the clock)
 const MIN_SPREAD = 200;      // GUARANTEED minimum distance between any two orbs' centers whenever they spread out
                              // (any number of orbs: if the screen is too small for it, it shrinks only as far as it must)
 const TOUCH_GAP = CELL + 2;  // orbs only resist each other once their surfaces touch; nearer than FLOAT_GAP they melt together with a neck of ink
@@ -2353,7 +2340,7 @@ document.addEventListener("pointerdown", (e) => {
 });
 
 // Set the starting theme (reads the ink color from the CSS, so this goes last)
-applyTheme(theme, false);
+applyTheme(theme);
 
 // =====================================================================
 // CURSOR: a tiny ink blob follows the mouse instead of the arrow. It swells a little over
