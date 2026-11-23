@@ -562,18 +562,28 @@ class TextMorph {
       if (text === this.m.to) { this.m.dir = 1; this.pending = null; }
       else if (text === this.m.from) { this.m.dir = -1; this.pending = null; }
       else this.pending = text;
-      if (this.lockWidth && this.pending == null) this.host.style.width = (this.m.dir > 0 ? this.m.wB : this.m.wA) + "px";
       return;
     }
     if (text === this.cur) return;
     if (!this.start(text)) this.set(text); // (no WebGL: just swap)
   }
 
+  // how much the host is scaled on screen right now (e.g. the name's 10% hover growth), read from
+  // the transforms around it, so measurements can be turned back into its own unscaled pixels
+  scale() {
+    let sc = 1;
+    for (let e = this.host; e && e !== document.body; e = e.parentElement) {
+      const t = getComputedStyle(e).transform;
+      if (t && t !== "none") { const mx = new DOMMatrix(t); sc *= Math.hypot(mx.a, mx.b); }
+    }
+    return sc;
+  }
+
   // where each visible character sits, in the host's own (unscaled) coordinates
   boxes() {
     const out = [];
     const hr = this.host.getBoundingClientRect();
-    const sc = this.host.offsetWidth && hr.width ? this.host.offsetWidth / hr.width : 1; // undo a hover scale
+    const sc = 1 / this.scale(); // undo a hover scale
     const range = document.createRange();
     const walk = document.createTreeWalker(this.el, NodeFilter.SHOW_TEXT);
     let node;
@@ -601,11 +611,20 @@ class TextMorph {
     // measure both texts where they'll really sit (swapping the text in and back out happens
     // before the browser paints, so nothing flickers)
     const A = this.boxes();
-    const wA = this.el.offsetWidth;
+    // the container's own natural width (unlocked), to the fraction of a pixel, undoing any hover scale
+    const exactW = () => {
+      if (!this.lockWidth) return 0;
+      const keep = this.host.style.width;
+      this.host.style.width = "";
+      const w = this.host.getBoundingClientRect().width / this.scale();
+      this.host.style.width = keep;
+      return w;
+    };
+    const wA = exactW();
     const old = [...this.el.childNodes];
     this.el.textContent = text;
     const B = this.boxes();
-    const wB = this.el.offsetWidth;
+    const wB = exactW();
     this.el.replaceChildren(...old);
     if (!A.length && !B.length) return false;
 
@@ -667,15 +686,15 @@ class TextMorph {
     gl.uniform3f(this.u.color, col[0] / 255, col[1] / 255, col[2] / 255);
 
     this.m = { from: this.cur, to: text, f: 0, dir: 1, size: size * S, range, wA, wB, last: performance.now(), t0: performance.now() };
-    if (this.lockWidth) {
-      this.host.style.width = wA + "px";
-      void this.host.offsetWidth; // (commit the start width so the change below animates)
-      this.host.style.transition = `width ${this.dur}s cubic-bezier(0.65, 0, 0.35, 1)`;
-      this.host.style.width = wB + "px";
-    }
-    this.el.style.color = "transparent";
+    // hand over from the real text to the canvas: the canvas appears on top at once (showing the
+    // same word), and the real text underneath fades out over a few frames, so the two never pop
+    clearTimeout(this.fade);
+    c.style.transition = "none";
+    c.style.opacity = "1";
     this.draw();
     c.style.visibility = "visible";
+    this.el.style.transition = "color 0.15s linear, opacity 0.4s"; // (keeps the hint's own fade working)
+    this.el.style.color = "transparent";
     const tick = (now) => {
       if (!this.m) return;
       const m = this.m;
@@ -706,20 +725,34 @@ class TextMorph {
     gl.uniform1f(this.u.alpha, parseFloat(getComputedStyle(this.el).opacity) || 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // the width follows the same eased progress as the melt (so the links beside it slide in step,
+    // turn around with it, and arrive exactly when it does)
+    if (this.lockWidth) this.host.style.width = (m.wA + (m.wB - m.wA) * f).toFixed(2) + "px";
   }
 
   // end the morph: the real text takes over again (the new text, or the old one if it was turned around)
   finish(cut) {
     const m = this.m;
-    this.m = null;
     const landed = cut ? (m.f >= 0.5 ? m.to : m.from) : m.f >= 1 ? m.to : m.from;
+    // draw the exact final frame, then hand back to the real text: it appears underneath at once and
+    // the canvas fades out on top of it, so any tiny difference in how the two draw letters blends
+    m.f = landed === m.to ? 1 : 0;
+    this.draw();
+    this.m = null;
     if (landed !== m.from) this.el.textContent = landed;
     this.cur = landed;
+    this.el.style.transition = "color 0s"; // (appear at once, underneath the canvas)
     this.el.style.color = "";
-    this.canvas.style.visibility = "hidden";
-    if (this.lockWidth) {
-      this.host.style.transition = "";
-      this.host.style.width = ""; // the real text sets the width again (it's the same width the animation ended on)
+    void this.el.offsetWidth;
+    this.el.style.transition = ""; // back to the stylesheet's own transitions
+    if (this.lockWidth) this.host.style.width = ""; // the real text sets the width again (the same width it ended on)
+    const c = this.canvas;
+    if (cut) {
+      c.style.visibility = "hidden";
+    } else {
+      c.style.transition = "opacity 0.25s linear";
+      c.style.opacity = "0";
+      this.fade = setTimeout(() => { if (!this.m) c.style.visibility = "hidden"; }, 270);
     }
     if (!cut && this.pending != null) {
       const next = this.pending;
