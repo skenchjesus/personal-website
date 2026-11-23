@@ -91,13 +91,6 @@ const darkQuery = matchMedia("(prefers-color-scheme: dark)");
 let theme = darkQuery.matches ? "dark" : "light";
 root.dataset.theme = theme;
 
-// Logo in the top-right corner: links home (its shape is drawn by the CSS)
-const logo = document.createElement("a");
-logo.className = "site-logo";
-logo.href = "index.html";
-logo.setAttribute("aria-label", "Home");
-document.body.appendChild(logo);
-
 const inkCanvases = []; // every ink canvas, so a theme change can recolor them
 let INK_RGB = [10 / 255, 10 / 255, 12 / 255];
 
@@ -519,12 +512,11 @@ function tmDistance(alpha, w, h) {
 
 class TextMorph {
   // textEl: the element holding the text. host: a positioned element that doesn't move when the
-  // text changes (the canvas goes in here). opts: { dur (s), lockWidth (animate host's width) }
+  // text changes (the canvas goes in here). opts: { dur (s), blur, wobble }
   constructor(textEl, host, opts = {}) {
     this.el = textEl;
     this.host = host;
     this.dur = opts.dur || 0.9;
-    this.lockWidth = !!opts.lockWidth;
     this.blur = opts.blur || MORPH_BLUR;
     this.wobble = opts.wobble != null ? opts.wobble : MORPH_WOBBLE;
     this.cur = textEl.textContent.trim();
@@ -539,7 +531,6 @@ class TextMorph {
     if (text === this.cur) return;
     this.el.textContent = text;
     this.cur = text;
-    if (this.lockWidth) this.host.style.width = "";
   }
 
   // melt into new text. Asking for the text it's leaving turns the melt around; anything else waits its turn.
@@ -598,20 +589,9 @@ class TextMorph {
     // measure both texts where they'll really sit (swapping the text in and back out happens
     // before the browser paints, so nothing flickers)
     const A = this.boxes();
-    // the container's own natural width (unlocked), to the fraction of a pixel, undoing any hover scale
-    const exactW = () => {
-      if (!this.lockWidth) return 0;
-      const keep = this.host.style.width;
-      this.host.style.width = "";
-      const w = this.host.getBoundingClientRect().width / this.scale();
-      this.host.style.width = keep;
-      return w;
-    };
-    const wA = exactW();
     const old = [...this.el.childNodes];
     this.el.textContent = text;
     const B = this.boxes();
-    const wB = exactW();
     this.el.replaceChildren(...old);
     if (!A.length && !B.length) return false;
 
@@ -672,7 +652,7 @@ class TextMorph {
     const col = (getComputedStyle(this.el).color.match(/[\d.]+/g) || [0, 0, 0]).map(Number);
     gl.uniform3f(this.u.color, col[0] / 255, col[1] / 255, col[2] / 255);
 
-    this.m = { from: this.cur, to: text, f: 0, dir: 1, size: size * S, range, wA, wB, last: performance.now(), t0: performance.now() };
+    this.m = { from: this.cur, to: text, f: 0, dir: 1, size: size * S, range, last: performance.now(), t0: performance.now() };
     // hand over from the real text to the canvas: the canvas appears on top at once (showing the
     // same word), and the real text underneath fades out over a few frames, so the two never pop
     clearTimeout(this.fade);
@@ -712,9 +692,6 @@ class TextMorph {
     gl.uniform1f(this.u.alpha, parseFloat(getComputedStyle(this.el).opacity) || 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    // the width follows the same eased progress as the melt (so the links beside it slide in step,
-    // turn around with it, and arrive exactly when it does)
-    if (this.lockWidth) this.host.style.width = (m.wA + (m.wB - m.wA) * f).toFixed(2) + "px";
   }
 
   // end the morph: the real text takes over again (the new text, or the old one if it was turned around)
@@ -732,7 +709,6 @@ class TextMorph {
     this.el.style.color = "";
     void this.el.offsetWidth;
     this.el.style.transition = ""; // back to the stylesheet's own transitions
-    if (this.lockWidth) this.host.style.width = ""; // the real text sets the width again (the same width it ended on)
     const c = this.canvas;
     if (cut) {
       c.style.visibility = "hidden";
@@ -926,11 +902,13 @@ const MENU = [
   const nameEl = document.querySelector(".landing-name") || document.querySelector(".masthead");
   if (!nameEl) return;
 
-  // a row holds the name and, always visible beside it, the page links
+  // a row across the top: your name on the left (the link home), the page links on the right.
+  // On inner pages it moves out of the narrow text column so it spans the page like the home page's.
   const row = document.createElement("div");
   row.className = "name-row " + (onLanding ? "on-landing" : "on-page");
-  nameEl.parentNode.insertBefore(row, nameEl);
-  row.appendChild(nameEl); // on inner pages the name is still the link home
+  if (onLanding) nameEl.parentNode.insertBefore(row, nameEl);
+  else document.body.insertBefore(row, document.body.firstChild);
+  row.appendChild(nameEl);
 
   const nav = document.createElement("nav");
   nav.className = "name-menu";
@@ -1161,6 +1139,17 @@ const THREAD = 3.5;      // px: how thin the strand gets just before it snaps (k
 const NECK_SNAP = 0.72;  // how far along its trip (0..1) the orb gets before the strand snaps
 const NECK_RECOIL = 420; // ms for the two snapped halves to slide back into their orbs
 const FLOAT_GAP = CELL + 40; // when the orbs spread out they start at least this far apart (center to center)
+// orbs stay this far below the top of the screen: clear of the header (which is taller on a phone,
+// where the page links sit on their own line), and never less than 70px
+let headerBottom = 0;
+const topClear = () => {
+  if (!headerBottom) {
+    const row = document.querySelector(".name-row");
+    headerBottom = row ? row.getBoundingClientRect().bottom : 0;
+  }
+  return Math.max(70, headerBottom + 16);
+};
+addEventListener("resize", () => { headerBottom = 0; });
 const BOTTOM_CLEAR = 60;     // orbs stay this far above the bottom edge (clear of the clock)
 const MIN_SPREAD = 200;      // GUARANTEED minimum distance between any two orbs' centers whenever they spread out
                              // (any number of orbs: if the screen is too small for it, it shrinks only as far as it must)
@@ -1452,7 +1441,7 @@ function scatterHomes() {
   const ocx = r.left + r.width / 2;
   const ocy = r.top + r.height / 2;
   let loX = CELL / 2 + 10 - ocx, hiX = W - CELL / 2 - 10 - ocx;
-  let loY = 70 + CELL / 2 - ocy, hiY = H - BOTTOM_CLEAR - CELL / 2 - ocy;
+  let loY = topClear() + CELL / 2 - ocy, hiY = H - BOTTOM_CLEAR - CELL / 2 - ocy;
   if (loX > hiX) loX = hiX = (loX + hiX) / 2;
   if (loY > hiY) loY = hiY = (loY + hiY) / 2;
   // while the hint line is showing, keep orbs from covering it (it sits ~198px above/below the orb)
@@ -1580,7 +1569,7 @@ function settleHomes(fixed) {
       const dm = Math.hypot(home[i].x, home[i].y) || 0.01;
       if (dm < MAIN_GAP) { home[i].x *= MAIN_GAP / dm; home[i].y *= MAIN_GAP / dm; }
       home[i].x = Math.min(Math.max(home[i].x, CELL / 2 + 10 - ocx), W - CELL / 2 - 10 - ocx);
-      home[i].y = Math.min(Math.max(home[i].y, 70 + CELL / 2 - ocy), H - BOTTOM_CLEAR - CELL / 2 - ocy);
+      home[i].y = Math.min(Math.max(home[i].y, topClear() + CELL / 2 - ocy), H - BOTTOM_CLEAR - CELL / 2 - ocy);
     }
   }
 }
@@ -1679,7 +1668,7 @@ if (nameLink) {
   while (nameLink.firstChild) txt.appendChild(nameLink.firstChild);
   host.appendChild(txt);
   nameLink.appendChild(host);
-  nameMorph = new TextMorph(txt, host, { dur: 0.9, lockWidth: true });
+  nameMorph = new TextMorph(txt, host, { dur: 0.9 });
 }
 
 
@@ -1879,7 +1868,7 @@ function frame(now) {
   const isHeld = (i) => carry && carry.moved && carry.i === i;
   // where an orb's center may go: on screen, below the header and above the bottom edge
   let loX = CELL / 2 + 10 - ox, hiX = W - CELL / 2 - 10 - ox;
-  let loY = 70 + CELL / 2 - oy, hiY = H - BOTTOM_CLEAR - CELL / 2 - oy;
+  let loY = topClear() + CELL / 2 - oy, hiY = H - BOTTOM_CLEAR - CELL / 2 - oy;
   if (loX > hiX) loX = hiX = (loX + hiX) / 2;
   if (loY > hiY) loY = hiY = (loY + hiY) / 2;
   const tv = carry && carry.moved ? throwVelocity(carry) : { x: 0, y: 0 };
@@ -2394,3 +2383,53 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
   root.addEventListener("pointerleave", () => blob.classList.remove("on")); // left the window
   addEventListener("blur", () => blob.classList.remove("on", "down"));
 }
+
+// =====================================================================
+// LIVE TAB ICON: the browser tab's icon is a little ink blob that slowly breathes, like the
+// main orb. A small canvas is redrawn about 12 times a second and handed to the browser as the
+// icon. Browsers only update a background tab about once a second, so the motion is kept slow
+// enough to still look smooth then. Chrome, Edge and Firefox animate it; Safari, phones and
+// anyone who prefers less motion keep the still blob (favicon.svg / favicon.ico).
+// =====================================================================
+(function liveTabIcon() {
+  const ua = navigator.userAgent;
+  const safari = /^((?!chrome|chromium|android|crios|fxios|edg).)*safari/i.test(ua);
+  if (reduceMotion || safari || matchMedia("(pointer: coarse)").matches) return;
+
+  const SIZE = 64; // drawn at 64px so it stays sharp on high-resolution screens
+  const c = document.createElement("canvas");
+  c.width = c.height = SIZE;
+  const g = c.getContext("2d");
+  if (!g) return;
+
+  // one icon link that we keep updating (the still ones are removed so the browser can't prefer them)
+  document.querySelectorAll('link[rel~="icon"]').forEach((l) => l.remove());
+  const link = document.createElement("link");
+  link.rel = "icon";
+  link.type = "image/png";
+  document.head.appendChild(link);
+
+  // the same shape as favicon.svg (and the orbs): a circle whose radius gently waves with angle.
+  // Here the waves drift and the whole blob swells and settles, like the main orb's pulse.
+  const A = 0.11;
+  const draw = () => {
+    const t = (performance.now() / 1000) * INK.speed;
+    const pulse = 1 + 0.05 * (1 - Math.cos((2 * Math.PI * t) / 4.5));
+    const R = SIZE * 0.35 * pulse;
+    g.clearRect(0, 0, SIZE, SIZE);
+    g.beginPath();
+    for (let k = 0; k <= 96; k++) {
+      const th = (2 * Math.PI * k) / 96;
+      const r = R * (1 + A * (Math.cos(2 * th + 5.1 + t * 0.6) + 0.4 * Math.cos(3 * th + 2.3 - t * 0.45)));
+      const x = SIZE / 2 + r * Math.cos(th);
+      const y = SIZE / 2 + r * Math.sin(th);
+      if (k) g.lineTo(x, y); else g.moveTo(x, y);
+    }
+    g.closePath();
+    g.fillStyle = `rgb(${INK_RGB.map((v) => Math.round(v * 255)).join(",")})`; // dark ink, or light in dark mode
+    g.fill();
+    link.href = c.toDataURL("image/png");
+  };
+  draw();
+  setInterval(draw, 1000 / 12);
+})();
