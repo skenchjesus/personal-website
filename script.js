@@ -152,7 +152,7 @@ uniform float uHarm;             // smooth, convex shape change (0 = off)
 uniform sampler2D uText;         // the project names, drawn into a texture (6 tiles)
 uniform float uTA[6];            // how visible each cell's name is (0..1); slot 0 unused
 uniform vec3 uInk;
-uniform vec4 uDef[6];            // per-orb jelly: stretch direction (x, y) and amount (z); slot 0 unused
+uniform vec4 uDef[6];            // per-orb jelly: stretch direction (x, y) and amount (z; below 0 squeezes instead); slot 0 = the main orb
 uniform vec4 uBox;               // a rounded rectangle: center x, y, half width, half height (px); half width 0 = none
 uniform vec2 uBoxP;              // its corner radius and how strongly it blends in (0..1)
 uniform vec4 uNeck[5];           // per project orb: a strand of ink back to the main orb, like pulled gum:
@@ -192,9 +192,9 @@ void main() {
     // (the same area, like a water balloon). We look the shape up through the opposite squash.
     vec2 pp = p;
     float dscale = 1.0;
-    if (i >= 1 && i <= 5) {
+    if (i <= 5) {
       vec4 df = uDef[i];
-      if (df.z > 0.001) {
+      if (abs(df.z) > 0.001) {
         vec2 q0 = p - s.xy;
         vec2 dir = df.xy;
         vec2 perp = vec2(-dir.y, dir.x);
@@ -982,6 +982,7 @@ const HINTS = {
 };
 const hintEl = detail.querySelector(".orb-hint");
 const hintMorph = new TextMorph(hintEl, detail, { dur: 0.6, blur: 0.2 }); // (tiny text needs a little more melt to read as goo)
+let hintScope = wrap; // the element whose hint-on / hint-wait classes show the hint (the bottom rail on the home page)
 let nameMorph = null; // your name in the header (set up with the intro, further down)
 
 // The expanded project panel: the ink rectangle itself is drawn by the shader; this
@@ -1006,6 +1007,14 @@ const slot = document.querySelector(".orb-slot");
 const inline = !!slot;
 
 if (inline) {
+  // the hint lives in the bottom row of the page, centred on the same line as the clock (on a phone,
+  // just above it): the instructions sit at the edges with the other small text, the middle is all ink
+  const rail = document.createElement("div");
+  rail.className = "hint-rail";
+  document.body.appendChild(rail);
+  rail.appendChild(hintEl);
+  hintMorph.host = rail;
+  hintScope = rail;
   wrap.dataset.pos = "top-center"; // CSS anchor only; the cells form a full ring (see layoutCells)
   wrap.classList.add("is-inline");
   orb.setAttribute("aria-label", "Projects");
@@ -1150,7 +1159,9 @@ const topClear = () => {
   return Math.max(70, headerBottom + 16);
 };
 addEventListener("resize", () => { headerBottom = 0; });
-const BOTTOM_CLEAR = 60;     // orbs stay this far above the bottom edge (clear of the clock)
+// orbs stay this far above the bottom edge: clear of the clock and, on the home page, the hint above it
+let hintRailTop = 0; // how far up from the bottom the hint reaches (measured when the orbs spread out)
+const bottomClear = () => Math.max(60, hintRailTop + 14);
 const MIN_SPREAD = 200;      // GUARANTEED minimum distance between any two orbs' centers whenever they spread out
                              // (any number of orbs: if the screen is too small for it, it shrinks only as far as it must)
 const TOUCH_GAP = CELL + 2;  // orbs only resist each other once their surfaces touch; nearer than FLOAT_GAP they melt together with a neck of ink
@@ -1226,6 +1237,21 @@ const DRIP_GAP_MAX = 30;  // seconds: the latest
 const DRIP_FIRST = 2;     // seconds after the orbs come out before the first drip (if the gap allows)
 const DRIP_DUR = 4;       // seconds one drip takes, bud to swallow
 const drip = { k: -1, start: 0, next: -1, lastK: -1, lastEnd: -Infinity };
+
+// STANDBY: when nobody has touched the page for a while (home page, projects put away), the main orb
+// gets restless and then dozes off.
+//  - After BUD_AFTER seconds a bead of ink starts to bud out of it on a soft neck, hesitates, and is
+//    pulled back in; every few seconds another tries from a different side ("there's something in here").
+//  - After SLEEP_AFTER seconds it slowly sinks into a flattened puddle and breathes. Any mouse move,
+//    touch, scroll or key wakes it, and it springs back into a ball with a little wobble.
+const BUD_AFTER = 15;
+const SLEEP_AFTER = 60;
+const BUD_DUR = 2.6; // seconds for one bud: out, hesitate, back in
+const bud = { start: -1, next: 0, ang: Math.random() * Math.PI * 2, abortAt: -1, abortFrom: 0 };
+const sleep = { s: 0, v: 0 }; // 0 = awake, 1 = puddle (a spring, so waking overshoots and wobbles)
+let lastActivity = performance.now();
+["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "scroll"].forEach((type) =>
+  addEventListener(type, () => { lastActivity = performance.now(); wake(); }, { passive: true }));
 const DRIP_STILL = 3;     // seconds an orb must have sat still (just its gentle drift) before it can drip
 const STILL_SPEED = 30;   // px/s: anything faster than the drift counts as moving (dragged, thrown, gliding)
 const stillSince = PROJECTS.map(() => 0); // real seconds when each orb last moved
@@ -1238,14 +1264,18 @@ const wake = () => { busy = true; }; // go back to full frame rate (idle draws a
 
 // Kick off every cell's trip: they bud off one after another when opening,
 // and return in reverse order when closing.
+// How fast the orbs gather back into the main orb (when a project is opened, or the orbs are put
+// away): 1 = the original pace, 0.8 = 20% slower. The opening spread is separate (1600ms below).
+const GATHER_SPEED = 0.8;
+
 function startCells(open) {
   const now = performance.now();
   cellAnim.forEach((c, i) => {
     c.from = c.p;
     c.to = open ? 1 : 0;
     c.opening = open;
-    c.start = now + (reduceMotion ? 0 : open ? 0 : (N - 1 - i) * 45);
-    c.dur = reduceMotion ? 1 : open ? 1600 : 520;
+    c.start = now + (reduceMotion ? 0 : open ? 0 : ((N - 1 - i) * 45) / GATHER_SPEED);
+    c.dur = reduceMotion ? 1 : open ? 1600 : 520 / GATHER_SPEED;
     c.snapAt = 0; // when this orb's gum strand snapped (0 = not yet)
   });
 }
@@ -1283,13 +1313,13 @@ function syncHint() {
   let key = null;
   if (carry && carry.moved) key = nearDock ? "near" : "carry";
   else if (isOpen() && docked < 0 && !dockedThisVisit) key = "idle";
-  const was = wrap.classList.contains("hint-on");
+  const was = hintScope.classList.contains("hint-on");
   if (key) {
     if (was) hintMorph.to(HINTS[key]);
     else hintMorph.set(HINTS[key]); // (it's invisible, so no need to melt)
   }
-  wrap.classList.toggle("hint-wait", !!key && key === "idle" && !was); // the first hint waits for the orbs to come out
-  wrap.classList.toggle("hint-on", !!key);
+  hintScope.classList.toggle("hint-wait", !!key && key === "idle" && !was); // the first hint waits for the orbs to come out
+  hintScope.classList.toggle("hint-on", !!key);
 }
 
 function dock(i, fromKeyboard) {
@@ -1433,20 +1463,33 @@ labels.addEventListener("pointermove", (e) => {
   wake();
 });
 
-// Give every orb a new random home (used each time the orbs spread out again after being gathered):
-// somewhere on screen, clear of the main orb and of each other. If the orbs are still mostly out
-// (opened again mid-fold) they glide to the new places; if they're tucked away they just appear there.
+// Give every orb its home each time the orbs spread out: a SUNFLOWER layout. Each orb sits 137.5°
+// (the golden angle, the way seeds pack in a sunflower head) around from the one before, a little
+// further out, so any number of orbs ends up balanced but never in a stiff ring or a lopsided clump.
+// The first project in the list sits nearest the middle, near the top. The pattern is fitted to the
+// screen's shape and turned only as much as needed to keep clear of the edges and the hint, so a
+// project always lands in the same area on the same screen; a small random nudge keeps it alive.
+// If the orbs are still mostly out (opened again mid-fold) they glide to the new places; if they're
+// tucked away they just appear there.
+const GOLDEN = Math.PI * (3 - Math.sqrt(5)); // 137.5°, in radians
+const SUNFLOWER_START = -Math.PI / 2;        // where the first project goes: straight up
+const SUNFLOWER_GROW = 0.3;                   // how much further out each later orb sits
+const SUNFLOWER_JITTER = 14;                  // px: the small random nudge each time they spread out
 function scatterHomes() {
   const r = orb.getBoundingClientRect();
   const ocx = r.left + r.width / 2;
   const ocy = r.top + r.height / 2;
   let loX = CELL / 2 + 10 - ocx, hiX = W - CELL / 2 - 10 - ocx;
-  let loY = topClear() + CELL / 2 - ocy, hiY = H - BOTTOM_CLEAR - CELL / 2 - ocy;
+  let loY = topClear() + CELL / 2 - ocy, hiY = H - bottomClear() - CELL / 2 - ocy;
   if (loX > hiX) loX = hiX = (loX + hiX) / 2;
   if (loY > hiY) loY = hiY = (loY + hiY) / 2;
-  // while the hint line is showing, keep orbs from covering it (it sits ~198px above/below the orb)
+  // On the home page the hint sits in the bottom row, so the orbs only need to stay above it (see
+  // bottomClear). Beside the floating orb on other pages it sits ~198px above/below the orb, so keep
+  // orbs off it there. Either way this holds even once the hint has stopped showing, so the layout
+  // stays exactly the same all visit and projects never move house.
+  if (inline) hintRailTop = H - hintEl.getBoundingClientRect().top;
   let hintBox = null;
-  if (!dockedThisVisit) {
+  if (!inline) {
     // measure the hint as it's actually laid out (its width depends on the wording and the screen)
     const hintEl = detail.querySelector(".orb-hint");
     const hw = (hintEl && hintEl.offsetWidth) || 280;
@@ -1458,10 +1501,10 @@ function scatterHomes() {
     hintBox = { x0: hx0 - CELL / 2, x1: hx1 + CELL / 2, y0: hy - hh / 2 - CELL / 2 - 8, y1: hy + hh / 2 + CELL / 2 + 8 };
   }
   // The rule: every orb is at least `gap` from every other orb, and clear of the main orb.
-  // We aim for MIN_SPREAD. For each target we try random layouts, then "relax" the best near-miss
-  // (push any too-close pair apart, again and again). If even that can't satisfy the target (a small
-  // screen, many orbs), the target shrinks a little and we try again, so the spacing is always the
-  // largest the screen allows, up to MIN_SPREAD.
+  // We aim for MIN_SPREAD. For each target we turn the sunflower until it fits, or "relax" the closest
+  // near-miss (push any too-close pair apart, again and again). If even that can't satisfy the target
+  // (a small screen, many orbs), the target shrinks a little and we try again, so the spacing is
+  // always the largest the screen allows, up to MIN_SPREAD.
   const inHint = (p) => hintBox && p.x > hintBox.x0 && p.x < hintBox.x1 && p.y > hintBox.y0 && p.y < hintBox.y1;
   const mainMin = (gap) => Math.max(MAIN_GAP + 8, gap - 14); // (the main orb is smaller than a project orb)
   const roomOf = (pts, gap) => {
@@ -1472,66 +1515,95 @@ function scatterHomes() {
     }
     return room;
   };
-  const tryGap = (gap, useHint) => {
-    const maxR = Math.max(340, mainMin(gap) + 170);
+  const inBounds = (p) => p.x >= loX - 0.5 && p.x <= hiX + 0.5 && p.y >= loY - 0.5 && p.y <= hiY + 0.5;
+  const valid = (pts, gap, useHint) =>
+    roomOf(pts, gap) >= gap - 0.01 && pts.every(inBounds) && !(useHint && pts.some(inHint));
+
+  // the sunflower, turned by `rot`, fitted to the screen
+  const sunflower = (rot, gap) => {
+    const R0 = mainMin(gap) + 14;
+    const raw = [];
+    for (let i = 0; i < N; i++) {
+      const rr = R0 * (1 + SUNFLOWER_GROW * Math.sqrt(i));
+      const a = rot + i * GOLDEN;
+      raw.push({ x: rr * Math.cos(a), y: rr * Math.sin(a) });
+    }
+    // how far each axis can stretch before an orb leaves the screen
+    let capX = Infinity, capY = Infinity;
+    for (const p of raw) {
+      if (p.x > 0.01) capX = Math.min(capX, hiX / p.x); else if (p.x < -0.01) capX = Math.min(capX, loX / p.x);
+      if (p.y > 0.01) capY = Math.min(capY, hiY / p.y); else if (p.y < -0.01) capY = Math.min(capY, loY / p.y);
+    }
+    // squeeze an axis that doesn't fit, and give the room back on the other one (a phone is tall and narrow)
+    let sx = Math.min(1, capX), sy = Math.min(1, capY);
+    if (sx < 1) sy = Math.min(capY, 1 / sx);
+    else if (sy < 1) sx = Math.min(capX, 1 / sy);
+    return raw.map((p) => ({ x: p.x * sx, y: p.y * sy }));
+  };
+
+  // push too-close pairs apart, keep off the main orb, on screen and off the hint (a near-miss fixer)
+  const relax = (pts, gap, useHint) => {
     const dmMin = mainMin(gap);
-    for (let attempt = 0; attempt < 40; attempt++) {
-      const pts = [];
+    for (let it = 0; it < 80; it++) {
       for (let i = 0; i < N; i++) {
-        let pick = null;
-        let pickRoom = -Infinity;
-        for (let tries = 0; tries < 60; tries++) {
-          const x = loX + Math.random() * (hiX - loX);
-          const y = loY + Math.random() * (hiY - loY);
-          const dm = Math.hypot(x, y);
-          if (dm < dmMin || dm > maxR) continue;
-          if (useHint && inHint({ x, y })) continue;
-          let room = Infinity;
-          for (const q of pts) room = Math.min(room, Math.hypot(x - q.x, y - q.y));
-          if (room > pickRoom) { pickRoom = room; pick = { x, y }; }
-          if (room >= gap) break; // a good spot: take it
-        }
-        pts.push(pick || { x: cellPos[i].x, y: cellPos[i].y });
-      }
-      let ok = roomOf(pts, gap) >= gap - 0.01;
-      if (!ok) {
-        // relax: push close pairs apart, keep off the main orb, stay on screen (and off the hint line)
-        for (let it = 0; it < 80 && !ok; it++) {
-          for (let i = 0; i < N; i++) {
-            for (let j = i + 1; j < N; j++) {
-              const dx = pts[j].x - pts[i].x;
-              const dy = pts[j].y - pts[i].y;
-              const d = Math.hypot(dx, dy) || 0.01;
-              if (d < gap) {
-                const push = (gap - d) / 2 + 0.05;
-                pts[i].x -= (dx / d) * push; pts[i].y -= (dy / d) * push;
-                pts[j].x += (dx / d) * push; pts[j].y += (dy / d) * push;
-              }
-            }
-            const dm = Math.hypot(pts[i].x, pts[i].y) || 0.01;
-            if (dm < dmMin) { pts[i].x *= dmMin / dm; pts[i].y *= dmMin / dm; }
-            if (useHint && inHint(pts[i])) {
-              // out of the hint box by the shortest way
-              const l = pts[i].x - hintBox.x0, rr = hintBox.x1 - pts[i].x, t = pts[i].y - hintBox.y0, b = hintBox.y1 - pts[i].y;
-              const m = Math.min(l, rr, t, b);
-              if (m === l) pts[i].x = hintBox.x0 - 0.5; else if (m === rr) pts[i].x = hintBox.x1 + 0.5;
-              else if (m === t) pts[i].y = hintBox.y0 - 0.5; else pts[i].y = hintBox.y1 + 0.5;
-            }
-            pts[i].x = Math.min(Math.max(pts[i].x, loX), hiX);
-            pts[i].y = Math.min(Math.max(pts[i].y, loY), hiY);
+        for (let j = i + 1; j < N; j++) {
+          const dx = pts[j].x - pts[i].x;
+          const dy = pts[j].y - pts[i].y;
+          const d = Math.hypot(dx, dy) || 0.01;
+          if (d < gap) {
+            const push = (gap - d) / 2 + 0.05;
+            pts[i].x -= (dx / d) * push; pts[i].y -= (dy / d) * push;
+            pts[j].x += (dx / d) * push; pts[j].y += (dy / d) * push;
           }
-          ok = roomOf(pts, gap) >= gap - 0.01 && !(useHint && pts.some(inHint));
         }
+        const dm = Math.hypot(pts[i].x, pts[i].y) || 0.01;
+        if (dm < dmMin) { pts[i].x *= dmMin / dm; pts[i].y *= dmMin / dm; }
+        if (useHint && inHint(pts[i])) {
+          // out of the hint box by the shortest way
+          const l = pts[i].x - hintBox.x0, rr = hintBox.x1 - pts[i].x, t = pts[i].y - hintBox.y0, b = hintBox.y1 - pts[i].y;
+          const m = Math.min(l, rr, t, b);
+          if (m === l) pts[i].x = hintBox.x0 - 0.5; else if (m === rr) pts[i].x = hintBox.x1 + 0.5;
+          else if (m === t) pts[i].y = hintBox.y0 - 0.5; else pts[i].y = hintBox.y1 + 0.5;
+        }
+        pts[i].x = Math.min(Math.max(pts[i].x, loX), hiX);
+        pts[i].y = Math.min(Math.max(pts[i].y, loY), hiY);
       }
-      if (ok) return pts;
+      if (valid(pts, gap, useHint)) return pts;
     }
     return null;
   };
-  let bestLayout = null;
-  for (let gap = MIN_SPREAD; gap >= TOUCH_GAP && !bestLayout; gap *= 0.94) bestLayout = tryGap(gap, !!hintBox);
-  for (let gap = MIN_SPREAD; gap >= TOUCH_GAP && !bestLayout; gap *= 0.94) bestLayout = tryGap(gap, false); // last resort: ignore the hint line
+
+  // turn the sunflower as little as possible from its starting angle (alternately each way, 6° at a
+  // time) until it breaks no rule; failing that, fix up the closest near-miss
+  const tryGap = (gap, useHint) => {
+    let best = null, bestRoom = -Infinity;
+    for (let k = 0; k <= 60; k++) {
+      const turn = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 30);
+      const pts = sunflower(SUNFLOWER_START + turn, gap);
+      if (valid(pts, gap, useHint)) return pts;
+      const room = roomOf(pts, gap) - (useHint ? pts.filter(inHint).length * 1000 : 0);
+      if (room > bestRoom) { bestRoom = room; best = pts; }
+    }
+    return best ? relax(best.map((p) => ({ ...p })), gap, useHint) : null;
+  };
+  let bestLayout = null, usedGap = MIN_SPREAD, usedHint = !!hintBox;
+  for (let gap = MIN_SPREAD; gap >= TOUCH_GAP && !bestLayout; gap *= 0.94) { bestLayout = tryGap(gap, usedHint); usedGap = gap; }
+  if (!bestLayout) { // last resort: ignore the hint line
+    usedHint = false;
+    for (let gap = MIN_SPREAD; gap >= TOUCH_GAP && !bestLayout; gap *= 0.94) { bestLayout = tryGap(gap, false); usedGap = gap; }
+  }
   if (!bestLayout) bestLayout = cellPos.map((c) => ({ x: c.x, y: c.y })); // (a screen far too small: the ring)
-  const placed = bestLayout;
+  // a small random nudge, so it's never exactly the same twice (kept only if it still breaks no rule)
+  let placed = bestLayout;
+  if (!reduceMotion) {
+    for (let t = 0; t < 8; t++) {
+      const nudged = bestLayout.map((p) => {
+        const a = Math.random() * 2 * Math.PI, d = Math.random() * SUNFLOWER_JITTER;
+        return { x: p.x + d * Math.cos(a), y: p.y + d * Math.sin(a) };
+      });
+      if (valid(nudged, usedGap, usedHint)) { placed = nudged; break; }
+    }
+  }
   const tucked = cellAnim.every((c) => c.p < 0.05);
   for (let i = 0; i < N; i++) {
     home[i].x = placed[i].x;
@@ -1569,7 +1641,7 @@ function settleHomes(fixed) {
       const dm = Math.hypot(home[i].x, home[i].y) || 0.01;
       if (dm < MAIN_GAP) { home[i].x *= MAIN_GAP / dm; home[i].y *= MAIN_GAP / dm; }
       home[i].x = Math.min(Math.max(home[i].x, CELL / 2 + 10 - ocx), W - CELL / 2 - 10 - ocx);
-      home[i].y = Math.min(Math.max(home[i].y, topClear() + CELL / 2 - ocy), H - BOTTOM_CLEAR - CELL / 2 - ocy);
+      home[i].y = Math.min(Math.max(home[i].y, topClear() + CELL / 2 - ocy), H - bottomClear() - CELL / 2 - ocy);
     }
   }
 }
@@ -1774,8 +1846,8 @@ let frames = 0;
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - lastFrame) / 1000);
-  lastFrame = now;
+  const dt = Math.min(0.05, Math.max(0, now - lastFrame) / 1000); // (never negative, whatever the clock does)
+  lastFrame = Math.max(lastFrame, now);
   const t = reduceMotion ? 0 : (now / 1000) * INK.speed; // seconds; frozen if motion is reduced
   const smooth = (rate) => 1 - Math.exp(-dt * rate); // frame-rate independent easing
 
@@ -1832,12 +1904,59 @@ function frame(now) {
   // is absorbed into it once the rectangle has taken over
   ex.t = clamp01(ex.t + (ex.on ? 1 : -1) * (reduceMotion ? 1 : dt / (ex.on ? 0.85 : 0.7)));
   const e = easeInOut(ex.t);
-  const orbR = 28 * blobScale * pulse * orbIntro * (1 + 0.07 * gulp);
+  // --- standby (see STANDBY above) ---
+  const nowS = now / 1000;
+  const idleSec = (now - lastActivity) / 1000;
+  const standby = inline && !reduceMotion && !intro.on && !isOpen() && docked < 0 && !carry && ex.t === 0 &&
+    cellAnim.every((c) => c.p < 0.02);
+  // sleep: sink slowly (heavily damped), wake briskly (lightly damped, so it overshoots into a wobble)
+  const sleepGoal = standby && idleSec > SLEEP_AFTER ? 1 : 0;
+  const [sk, sc] = sleepGoal ? [1.2, 2.2] : [90, 9];
+  for (let q = 0, n = Math.max(1, Math.ceil(dt / 0.008)); q < n; q++) {
+    sleep.v += (sk * (sleepGoal - sleep.s) - sc * sleep.v) * (dt / n);
+    sleep.s += sleep.v * (dt / n);
+  }
+  if (Math.abs(sleep.s) < 0.0005 && Math.abs(sleep.v) < 0.0005 && !sleepGoal) sleep.s = sleep.v = 0;
+  const breath = 1 + 0.05 * Math.max(0, sleep.s) * Math.sin((2 * Math.PI * nowS) / 5.5); // slow sleepy breathing
+  const orbR = 28 * blobScale * pulse * orbIntro * (1 + 0.07 * gulp) * breath;
+  // flatten into a puddle (wider and lower, its bottom staying put), or a little tall while it wobbles awake
+  const squash = Math.max(-0.35, 0.95 * sleep.s);
+  field.def[0] = 1;
+  field.def[1] = 0;
+  field.def[2] = squash;
 
   const orbCX = ox + driftX;
-  const orbCY = oy + driftY;
+  const orbCY = oy + driftY + orbR * (1 - 1 / Math.sqrt(1 + squash));
   const orbDrawR = orbR * (1 - smoothstep(0.25, 0.7, e));
   put(I_ORB, orbCX, orbCY, orbDrawR, 1);
+
+  // bud tease: a bead pushes out on a neck of ink, hesitates, and is pulled back
+  const budOK = standby && idleSec > BUD_AFTER && sleep.s < 0.15 && sleepGoal === 0;
+  if (bud.start < 0 && budOK && nowS >= bud.next) {
+    bud.start = nowS;
+    bud.ang += GOLDEN; // each try comes from a different side
+    bud.abortAt = -1;
+  }
+  if (bud.start >= 0) {
+    const u = (nowS - bud.start) / BUD_DUR;
+    let ext;
+    if (u < 0.4) ext = easeInOut(u / 0.4);                                   // pushing out
+    else if (u < 0.62) ext = 1 + 0.06 * Math.sin(((u - 0.4) / 0.22) * Math.PI * 2); // hesitating
+    else ext = 1 - easeInOut(clamp01((u - 0.62) / 0.38));                     // pulled back in
+    if (!budOK && bud.abortAt < 0) { bud.abortAt = nowS; bud.abortFrom = ext; } // someone's back: retract now
+    if (bud.abortAt >= 0) ext = bud.abortFrom * (1 - smoothstep(0, 0.35, nowS - bud.abortAt));
+    const done = bud.abortAt >= 0 ? nowS - bud.abortAt > 0.35 : u >= 1;
+    if (done) {
+      bud.start = -1;
+      bud.next = nowS + 4 + Math.random() * 3;
+    } else {
+      const d = orbR * (0.3 + 1.45 * ext);   // far enough that a thin neck shows, never so far it snaps
+      const br = orbR * 0.38 * smoothstep(0, 0.3, ext);
+      put(I_DRIP + 4, orbCX + Math.cos(bud.ang) * d, orbCY + Math.sin(bud.ang) * d, br, 9);
+    }
+  } else if (!budOK) {
+    bud.next = Math.max(bud.next, nowS + 1); // (first bud comes a beat after going idle)
+  }
 
 
   if (ex.t > 0) {
@@ -1868,7 +1987,7 @@ function frame(now) {
   const isHeld = (i) => carry && carry.moved && carry.i === i;
   // where an orb's center may go: on screen, below the header and above the bottom edge
   let loX = CELL / 2 + 10 - ox, hiX = W - CELL / 2 - 10 - ox;
-  let loY = topClear() + CELL / 2 - oy, hiY = H - BOTTOM_CLEAR - CELL / 2 - oy;
+  let loY = topClear() + CELL / 2 - oy, hiY = H - bottomClear() - CELL / 2 - oy;
   if (loX > hiX) loX = hiX = (loX + hiX) / 2;
   if (loY > hiY) loY = hiY = (loY + hiY) / 2;
   const tv = carry && carry.moved ? throwVelocity(carry) : { x: 0, y: 0 };
@@ -1981,9 +2100,9 @@ function frame(now) {
     // a finger (or a dock) can hold the cell away from its normal spot
     const h = held[i];
     h.w += (h.tw - h.w) * smooth(22);
-    h.dock += (h.tdock - h.dock) * smooth(6);
-    h.x += (h.tx - h.x) * (h.tdock ? smooth(14) : 0); // docking pulls it to the orb's center
-    h.y += (h.ty - h.y) * (h.tdock ? smooth(14) : 0);
+    h.dock += (h.tdock - h.dock) * smooth(h.tdock ? 6 * GATHER_SPEED : 6);
+    h.x += (h.tx - h.x) * (h.tdock ? smooth(14 * GATHER_SPEED) : 0); // docking pulls it to the orb's center
+    h.y += (h.ty - h.y) * (h.tdock ? smooth(14 * GATHER_SPEED) : 0);
     if (h.tw === 0 && h.w < 0.003) h.w = 0;
     if (Math.abs(h.w - h.tw) > 0.004 || Math.abs(h.dock - h.tdock) > 0.004) cellsMoving = true;
     field.ta[1 + i] = smoothstep(0.6, 0.95, p) * (1 - h.dock); // the name appears once the cell has mostly separated

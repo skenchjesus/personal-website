@@ -338,8 +338,30 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   transition: opacity 0.4s;
 }
 /* script.js decides when a hint fits (see syncHint); the first one waits for the orbs to come out */
-.orb-wrap.hint-on .orb-hint { opacity: 1; }
-.orb-wrap.hint-on.hint-wait .orb-hint { transition-delay: 1.4s; }
+.hint-on .orb-hint { opacity: 1; }
+.hint-on.hint-wait .orb-hint { transition-delay: 1.4s; }
+
+/* On the home page the hint sits in the bottom row, centred, on the same line as the clock.
+   On a phone the two wouldn't fit side by side, so the hint sits just above the clock. */
+.hint-rail {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 1.25rem;
+  height: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.hint-rail .orb-hint {
+  top: auto;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  text-align: center;
+}
+@media (max-width: 720px) {
+  .hint-rail { bottom: 3.15rem; }
+}
 
 .detail-card {
   opacity: 0;
