@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.ico?v=2" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="style.css?v=20261239">
+<link rel="stylesheet" href="style.css?v=20261259">
 <script>try{localStorage.removeItem("theme");sessionStorage.removeItem("theme")}catch(e){}if(matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 </head>
 <body>
@@ -18,24 +18,55 @@
   </a>
 
   <main>
-    <section class="block">
-      <h1>About</h1>
+    <!-- The portrait sits in a slowly breathing blob, like the orb.
+         Swap the placeholder for <img src="images/portrait.jpg" alt="Michael Ottiger"> -->
+    <section class="block about-hero">
+      <div class="portrait">
+        <div class="photo">Portrait</div>
+      </div>
+      <h1>Hi, I'm Michael.</h1>
       <p>Placeholder, paragraph one. Where you grew up, what pulled you toward building things, and the path that brought you here.</p>
-      <p class="muted">Placeholder, paragraph two. What you're working on now and what you want to do next.</p>
     </section>
 
     <section class="block">
-      <div class="photo square">Another photo</div>
+      <span class="label">Now</span>
+      <p>Placeholder: what you're working on right now. Learning Swift and SwiftUI by building Nibble, an Apple Watch app, and this site.</p>
+      <p class="muted">Placeholder: what you want to do next, and the kind of work you're looking for.</p>
     </section>
 
+    <section class="block">
+      <span class="label">Before</span>
+      <ul class="timeline">
+        <li><span class="muted">2026</span><span>Placeholder: a role, school or project</span></li>
+        <li><span class="muted">2025</span><span>Placeholder: a role, school or project</span></li>
+        <li><span class="muted">2024</span><span>Placeholder: a role, school or project</span></li>
+      </ul>
+    </section>
+
+    <!-- Each tool is a little drop of ink, like the project orbs -->
     <section class="block">
       <span class="label">Tools</span>
-      <p class="muted">Swift &middot; SwiftUI &middot; HTML &amp; CSS &middot; JavaScript</p>
+      <ul class="pebbles">
+        <li>Swift</li>
+        <li>SwiftUI</li>
+        <li>HTML &amp; CSS</li>
+        <li>JavaScript</li>
+        <li>WebGL</li>
+        <li>Photography</li>
+      </ul>
+    </section>
+
+    <section class="block">
+      <span class="label">Elsewhere</span>
+      <ul class="link-list">
+        <li><a class="quiet" href="photography.html">Photos <span class="arrow">&rarr;</span></a></li>
+        <li><a class="quiet" href="contact.html">Say hello <span class="arrow">&rarr;</span></a></li>
+      </ul>
     </section>
   </main>
 </div>
 
 <footer class="site-footer"><p class="now" data-now></p>&copy; <span data-year></span> Michael Ottiger</footer>
-<script src="script.js?v=20261239"></script>
+<script src="script.js?v=20261259"></script>
 </body>
 </html>

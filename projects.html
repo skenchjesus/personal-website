@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.ico?v=2" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="style.css?v=20261239">
+<link rel="stylesheet" href="style.css?v=20261259">
 <script>try{localStorage.removeItem("theme");sessionStorage.removeItem("theme")}catch(e){}if(matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 </head>
 <body>
@@ -20,27 +20,33 @@
   <main>
     <section class="block">
       <h1>Projects</h1>
+      <p class="muted">Placeholder: one line on the kind of things you make.</p>
     </section>
 
+    <!-- Each card's id matches its orb in script.js (PROJECTS), so the orbs link straight here.
+         Hover a screenshot and ink spreads across it. -->
     <section class="block projects">
       <a class="project" id="nibble" href="#">
-        <div class="meta"><span class="muted">01</span><span class="muted">Creator &amp; Developer</span></div>
+        <div class="meta"><span class="muted">01</span><span class="muted">Design &amp; development &middot; 2026</span></div>
         <h2>Nibble</h2>
         <p class="muted">Apple Watch app built with Swift and SwiftUI. Replace with one line on what it does.</p>
+        <ul class="pebbles small"><li>Swift</li><li>SwiftUI</li><li>watchOS</li></ul>
         <div class="photo wide">Screenshot</div>
       </a>
 
       <a class="project" id="orangeball" href="#">
-        <div class="meta"><span class="muted">02</span><span class="muted">Your role</span></div>
+        <div class="meta"><span class="muted">02</span><span class="muted">Your role &middot; 2026</span></div>
         <h2>Orangeball</h2>
         <p class="muted">Placeholder description of the project and what you did.</p>
+        <ul class="pebbles small"><li>Tool</li><li>Tool</li></ul>
         <div class="photo wide">Screenshot</div>
       </a>
 
       <a class="project" id="moldable-objects" href="#">
-        <div class="meta"><span class="muted">03</span><span class="muted">Your role</span></div>
+        <div class="meta"><span class="muted">03</span><span class="muted">Your role &middot; 2026</span></div>
         <h2>Moldable Objects</h2>
         <p class="muted">Placeholder description of the project and what you did.</p>
+        <ul class="pebbles small"><li>Tool</li><li>Tool</li></ul>
         <div class="photo wide">Screenshot</div>
       </a>
     </section>
@@ -48,6 +54,6 @@
 </div>
 
 <footer class="site-footer"><p class="now" data-now></p>&copy; <span data-year></span> Michael Ottiger</footer>
-<script src="script.js?v=20261239"></script>
+<script src="script.js?v=20261259"></script>
 </body>
 </html>

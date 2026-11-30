@@ -7,33 +7,32 @@
 <link rel="icon" href="favicon.ico?v=2" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="style.css?v=20261239">
+<link rel="stylesheet" href="style.css?v=20261259">
 <script>try{localStorage.removeItem("theme");sessionStorage.removeItem("theme")}catch(e){}if(matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 </head>
-<body>
+<!-- Like the home page, the orb sits in the middle; here its orbs are the ways to reach you
+     (data-cells="contact": edit them in CELL_SETS in script.js). They come out on their own
+     (data-autoopen). The plain links stay up top for anyone who just wants the address. -->
+<body class="landing contact" data-cells="contact" data-autoopen>
 
-<div class="page">
-  <a class="masthead" href="index.html">
-    Michael Ottiger
-  </a>
-
-  <main>
-    <section class="block">
-      <h1>Contact</h1>
-      <p class="muted">Got a project, an idea, or a recommendation? I'd love to hear it.</p>
-    </section>
-
-    <section class="block">
-      <ul class="link-list">
+<header class="landing-banner">
+  <h1 class="landing-name"><a class="name-link" href="index.html">Michael Ottiger</a></h1>
+  <div class="contact-top">
+    <p class="contact-lede">Got a project, an idea, or a recommendation? I'd love to hear it.</p>
+      <ul class="contact-direct" aria-label="Ways to reach me">
         <li><a class="quiet" href="mailto:mcottiger@gmail.com">mcottiger@gmail.com <span class="arrow">&#8599;&#xFE0E;</span></a></li>
         <li><a class="quiet" href="https://github.com/" target="_blank" rel="noopener">GitHub <span class="arrow">&#8599;&#xFE0E;</span></a></li>
         <li><a class="quiet" href="https://linkedin.com/" target="_blank" rel="noopener">LinkedIn <span class="arrow">&#8599;&#xFE0E;</span></a></li>
       </ul>
-    </section>
-  </main>
-</div>
+  </div>
+</header>
 
-<footer class="site-footer"><p class="now" data-now></p>&copy; <span data-year></span> Michael Ottiger</footer>
-<script src="script.js?v=20261239"></script>
+<main class="landing-main">
+  <!-- script.js places the orb in this slot -->
+  <span class="orb-slot"></span>
+</main>
+
+<p class="now" data-now></p>
+<script src="script.js?v=20261259"></script>
 </body>
 </html>
