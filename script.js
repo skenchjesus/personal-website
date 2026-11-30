@@ -893,45 +893,19 @@ const smoothstep = (a, b, v) => {
 // Tap it and the pages bud off like cells dividing. Drag it to any of six
 // anchors. Built once here so every page shares it and remembers its spot.
 // =====================================================================
-// The orbs that bud off the main orb. Most pages show your projects; the contact page shows the
-// ways to reach you (a page picks its set with <body data-cells="contact">). Up to 5 orbs per set.
+// The orbs are your projects. Edit this list to add or rename them (up to 5 orbs).
 // Drag an orb onto the main orb (or tap it) and its details appear: meta and summary are the
-// placeholders to replace with the real thing. Each project links to its card on the Projects
-// page: give that card a matching id in projects.html (for example id="nibble").
+// placeholders to replace with the real thing. Each links to the project's own page.
+// image: a picture (or a short looping .mp4) that fills the expanded panel, e.g. "images/nibble.jpg".
 const MAX_CELLS = 5;
-// your email address is read from the page's own email link (contact.html), so it's written in one place
-const mailLink = document.querySelector('a[href^="mailto:"]');
-const EMAIL = mailLink ? mailLink.getAttribute("href").slice(7) : "";
-const CELL_SETS = {
-  projects: {
-    title: "projects",   // what the header says while the orbs are out
-    label: "Projects",   // what a screen reader calls the main orb
-    hint: "a project",   // "drag a project to the center for details"
-    items: [
-      { name: "Nibble", href: "projects.html#nibble", meta: "Design & development \u00b7 2026", cta: "view project",
-        summary: "Placeholder: one sentence about what Nibble is and who it is for." },
-      { name: "Orangeball", href: "projects.html#orangeball", meta: "Your role \u00b7 2026", cta: "view project",
-        summary: "Placeholder: one sentence about this project." },
-      { name: "Moldable Objects", href: "projects.html#moldable-objects", meta: "Your role \u00b7 2026", cta: "view project",
-        summary: "Placeholder: one sentence about this project." },
-    ],
-  },
-  contact: {
-    title: "say hello",
-    label: "Ways to reach me",
-    hint: "one",
-    items: [
-      { name: "Email", href: "mailto:" + EMAIL, meta: EMAIL, cta: "copy address", copy: EMAIL,
-        summary: "The quickest way to reach me. I read everything and answer within a day or two." },
-      { name: "GitHub", href: "https://github.com/", meta: "Code", cta: "open github", external: true,
-        summary: "Placeholder: what you keep there (the source for Nibble, experiments, this site)." },
-      { name: "LinkedIn", href: "https://linkedin.com/", meta: "Work", cta: "open linkedin", external: true,
-        summary: "Placeholder: one line on what you're open to (internships, collaborations, freelance)." },
-    ],
-  },
-};
-const SET = CELL_SETS[document.body.dataset.cells] || CELL_SETS.projects;
-const PROJECTS = SET.items.slice(0, MAX_CELLS); // (named for the usual set, but it's whichever this page shows)
+const PROJECTS = [
+  { name: "Nibble", href: "nibble.html", meta: "Design & development \u00b7 2026", image: "",
+    summary: "Placeholder: one sentence about what Nibble is and who it is for." },
+  { name: "Orangeball", href: "orangeball.html", meta: "Your role \u00b7 2026", image: "",
+    summary: "Placeholder: one sentence about this project." },
+  { name: "Moldable Objects", href: "moldable-objects.html", meta: "Your role \u00b7 2026", image: "",
+    summary: "Placeholder: one sentence about this project." },
+].slice(0, MAX_CELLS);
 
 const POSITIONS = [
   "top-left", "top-center", "top-right",
@@ -945,6 +919,7 @@ const here = location.pathname.split("/").pop() || "index.html";
 // Edit MENU to change the links.
 // =====================================================================
 const MENU = [
+  { label: "projects", href: "projects.html" }, // (the orb is the playful way in; this is the sure one)
   { label: "about", href: "about.html" },
   { label: "photos", href: "photography.html" },
   { label: "contact", href: "contact.html" },
@@ -961,7 +936,14 @@ const MENU = [
   row.className = "name-row " + (onLanding ? "on-landing" : "on-page");
   if (onLanding) nameEl.parentNode.insertBefore(row, nameEl);
   else document.body.insertBefore(row, document.body.firstChild);
-  row.appendChild(nameEl);
+  // the line under your name (home page) stays with your name, even when the links wrap below it
+  const tagline = onLanding && nameEl.parentNode.querySelector(".tagline");
+  if (tagline) {
+    const block = document.createElement("div");
+    block.className = "name-block";
+    block.append(nameEl, tagline);
+    row.appendChild(block);
+  } else row.appendChild(nameEl);
 
   const nav = document.createElement("nav");
   nav.className = "name-menu";
@@ -973,7 +955,9 @@ const MENU = [
     const a = document.createElement("a");
     a.href = m.href;
     a.textContent = m.label;
-    if (m.href === here) a.setAttribute("aria-current", "page");
+    // the current page is highlighted (a project's own page counts as being in "projects":
+    // see data-section on its <body>)
+    if (m.href === here || m.href === document.body.dataset.section) a.setAttribute("aria-current", "page");
     li.appendChild(a);
     list.appendChild(li);
   });
@@ -991,7 +975,7 @@ wrap.setAttribute("aria-label", "Primary");
 const orb = document.createElement("button");
 orb.className = "orb";
 orb.type = "button";
-orb.setAttribute("aria-label", SET.label + ". Drag to move.");
+orb.setAttribute("aria-label", "Projects. Drag to move.");
 orb.setAttribute("aria-expanded", "false");
 orb.setAttribute("aria-controls", "orb-menu");
 
@@ -1015,22 +999,21 @@ PROJECTS.forEach((p, i) => {
 const detail = document.createElement("div");
 detail.className = "orb-detail";
 detail.innerHTML =
-  '<p class="orb-hint" aria-live="polite">' + (matchMedia("(pointer: coarse)").matches ? "tap or drag " : "drag ") + SET.hint + " to the center for details</p>" +
+  '<p class="orb-hint" aria-live="polite">' + (matchMedia("(pointer: coarse)").matches ? "tap or drag a project to the center for details" : "drag a project to the center for details") + "</p>" +
   '<div class="detail-card" role="region" aria-label="Project details" aria-live="polite">' +
   '<h2 class="d-title"></h2><p class="d-meta"></p><p class="d-sum"></p>' +
-  '<a class="d-link"><span class="d-cta">view project</span> <span class="arrow">&#8599;&#xFE0E;</span></a></div>';
+  '<a class="d-link"><span>view project</span> <span class="arrow">&rarr;</span></a></div>';
 const dCard = detail.querySelector(".detail-card");
 const dTitle = detail.querySelector(".d-title");
 const dMeta = detail.querySelector(".d-meta");
 const dSum = detail.querySelector(".d-sum");
 const dLink = detail.querySelector(".d-link");
-const dCta = detail.querySelector(".d-cta");
 
 // The hint under the orbs talks you through each step, melting from one line to the next:
 // how to start, then while you drag, then when you're close enough to let go.
 const COARSE = matchMedia("(pointer: coarse)").matches;
 const HINTS = {
-  idle: (COARSE ? "tap or drag " : "drag ") + SET.hint + " to the center for details",
+  idle: COARSE ? "tap or drag a project to the center for details" : "drag a project to the center for details",
   carry: "bring it to the center",
   near: "let go",
 };
@@ -1044,8 +1027,19 @@ let nameMorph = null; // your name in the header (set up with the intro, further
 const panel = document.createElement("div");
 panel.className = "orb-panel";
 panel.setAttribute("aria-hidden", "true");
+// the project's picture or video fills the panel above its details (dock() puts it in)
+const panelMedia = document.createElement("div");
+panelMedia.className = "panel-media";
+panel.appendChild(panelMedia);
 
-wrap.append(orb, labels, panel, detail);
+// on the reading pages, a small "projects" label shows beside the orb on hover or keyboard focus,
+// so a visitor knows what the dot in the corner is before opening it
+const orbTip = document.createElement("span");
+orbTip.className = "orb-tip";
+orbTip.setAttribute("aria-hidden", "true");
+orbTip.textContent = "projects";
+
+wrap.append(orb, orbTip, labels, panel, detail);
 
 // Restore saved position (storage can be blocked, so guard it)
 let pos = "bottom-right"; // (out of the way of the text column on the inner pages)
@@ -1059,6 +1053,9 @@ try {
 // opens the menu; the saved corner position is kept for the other pages.
 const slot = document.querySelector(".orb-slot");
 const inline = !!slot;
+// On the reading pages the orb floats over your text, so it's drawn smaller there (40px instead of
+// 56) to stay out of the way of the words; its tap target keeps its full size.
+const ORB_SIZE = inline ? 1 : 40 / 56;
 
 // the hint lives in the bottom row of the page, centred (on the home page on the same line as the
 // clock; on a phone just above it, or above the floating orb): the instructions sit at the edges
@@ -1074,7 +1071,7 @@ const inline = !!slot;
 if (inline) {
   wrap.dataset.pos = "top-center"; // CSS anchor only; the cells form a full ring (see layoutCells)
   wrap.classList.add("is-inline");
-  orb.setAttribute("aria-label", SET.label);
+  orb.setAttribute("aria-label", "Projects");
   slot.appendChild(wrap);
 } else {
   wrap.dataset.pos = pos;
@@ -1210,7 +1207,7 @@ const FLOAT_GAP = CELL + 40; // when the orbs spread out they start at least thi
 let headerBottom = 0;
 const topClear = () => {
   if (!headerBottom) {
-    // (the whole top banner where there is one: on the contact page it holds a line of links too)
+    // (the whole banner on the home page: the line under your name counts too)
     const row = document.querySelector(".landing-banner") || document.querySelector(".name-row");
     headerBottom = row ? row.getBoundingClientRect().bottom : 0;
     // on the reading pages the hint floats just under the header, so the orbs stay below it too
@@ -1316,7 +1313,7 @@ const bud = { start: -1, next: 0, ang: Math.random() * Math.PI * 2, abortAt: -1,
 // the dream's shape; sizes are fractions of the orb's awake radius
 const DREAM = {
   beads: 6,    // (the ink has 6 slots for them)
-  wave: 4.5,   // seconds for the swell to go once round the ring (slow = breathing, not loading)
+  wave: 6,     // seconds for the swell to go once round the ring (slow = breathing, not loading)
   spin: 40,    // seconds for the whole ring to turn once
   ring: 1.15,  // how far out the beads sit
   small: 0.12, // a bead's radius opposite the swell
@@ -1378,11 +1375,11 @@ try { localStorage.removeItem("dock-hint-seen"); } catch (e) {} // an older vers
 // the main orb (see the frame loop).
 let dockedThisVisit = false;
 
-// The header says where you are: the docked orb's name, the set's title while the orbs are out
-// ("projects": that screen is the projects page), and your name otherwise.
+// The header says where you are: the docked project's name, "projects" while the orbs are out
+// (that screen is the projects page), and your name otherwise.
 function syncHeader() {
   if (!nameMorph) return;
-  nameMorph.to(docked >= 0 ? PROJECTS[docked].name : isOpen() ? SET.title : NAME_TEXT);
+  nameMorph.to(docked >= 0 ? PROJECTS[docked].name : isOpen() ? "projects" : NAME_TEXT);
 }
 
 // Which hint fits right now (or none), and melt into it. The opening hint shows until a
@@ -1417,10 +1414,19 @@ function dock(i, fromKeyboard) {
   dMeta.textContent = p.meta;
   dSum.textContent = p.summary;
   dLink.href = p.href;
-  dCta.textContent = p.cta;
-  dLink.classList.toggle("is-copy", !!p.copy);
-  if (p.external) { dLink.target = "_blank"; dLink.rel = "noopener"; }
-  else { dLink.removeAttribute("target"); dLink.removeAttribute("rel"); }
+  // the panel's media: the project's image or video, or a placeholder saying what goes there
+  if (p.image && /\.(mp4|webm|mov)$/i.test(p.image)) {
+    const v = document.createElement("video");
+    Object.assign(v, { src: p.image, muted: true, loop: true, autoplay: true, playsInline: true });
+    panelMedia.replaceChildren(v);
+  } else if (p.image) {
+    const img = document.createElement("img");
+    img.src = p.image;
+    img.alt = p.name;
+    panelMedia.replaceChildren(img);
+  } else {
+    panelMedia.textContent = "image or video of " + p.name;
+  }
   wrap.classList.add("is-docked");
   orb.setAttribute("aria-label", canExpand ? "Open " + p.name : "Release " + p.name + " and show all projects");
 
@@ -1441,7 +1447,7 @@ function undock(reopen) {
   h.tdock = 0;
   docked = -1;
   wrap.classList.remove("is-docked");
-  orb.setAttribute("aria-label", inline ? SET.label : SET.label + ". Drag to move.");
+  orb.setAttribute("aria-label", inline ? "Projects" : "Projects. Drag to move.");
   if (reopen) setOpen(true);
   syncHeader();
   syncHint();
@@ -1483,10 +1489,17 @@ function expand() {
   clearTimeout(ex.settle);
   ex.settle = setTimeout(() => wrap.classList.remove("is-settling"), 450);
   orb.setAttribute("aria-label", "Close " + PROJECTS[docked].name);
+  fitMedia();
   slideCard(before);
   syncHint();
   wake();
 }
+// the media fills the panel down to just above the details along its bottom edge (which are taller
+// on a phone, where they stack)
+function fitMedia() {
+  if (ex.on) panelMedia.style.bottom = Math.round(26 + dCard.offsetHeight + 28) + "px";
+}
+addEventListener("resize", fitMedia);
 
 function collapse(skipSlide) {
   if (!ex.on) return;
@@ -1506,21 +1519,6 @@ function toggleDocked() {
   else expand();
 }
 panel.addEventListener("click", () => collapse());
-// "copy address": copy it instead of following the link, and say so (melting, like the other text)
-const ctaMorph = PROJECTS.some((p) => p.copy) ? new TextMorph(dCta, dLink, { dur: 0.5, blur: 0.2 }) : null;
-dLink.addEventListener("click", (e) => {
-  const p = docked >= 0 && PROJECTS[docked];
-  if (!p || !p.copy) return;
-  e.preventDefault();
-  const done = () => {
-    ctaMorph.to("copied");
-    haptic("tap");
-    clearTimeout(dLink.copyT);
-    dLink.copyT = setTimeout(() => ctaMorph.to(p.cta), 1800);
-  };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(p.copy).then(done, () => (location.href = p.href));
-  else location.href = p.href;
-});
 dCard.addEventListener("click", (e) => {
   if (ex.on && !(e.target instanceof Element && e.target.closest("a"))) collapse();
 });
@@ -1787,11 +1785,6 @@ labels.addEventListener("click", (e) => {
   if (e.detail === 0) dock([...labels.children].indexOf(a.parentNode), true);
 });
 
-// Some pages bring the orbs out on their own (the contact page: the ways to reach you are the point)
-if (document.body.hasAttribute("data-autoopen")) {
-  setTimeout(() => { if (!isOpen() && docked < 0) setOpen(true); }, reduceMotion ? 0 : 700);
-}
-
 // =====================================================================
 // INTRO (landing page, once per visit): an ink drop falls from the top of the
 // screen into the middle and becomes the orb, and then the letters of your
@@ -2032,7 +2025,7 @@ function frame(now) {
   }
   if (Math.abs(sleep.s) < 0.0005 && Math.abs(sleep.v) < 0.0005 && !sleepGoal) sleep.s = sleep.v = 0;
   const breath = 1 + 0.05 * Math.max(0, sleep.s) * Math.sin((2 * Math.PI * nowS) / 5.5); // slow sleepy breathing
-  const orbR = 28 * blobScale * pulse * orbIntro * (1 + 0.07 * gulp) * breath;
+  const orbR = 28 * ORB_SIZE * blobScale * pulse * orbIntro * (1 + 0.07 * gulp) * breath;
   // a little tall while it wobbles awake (the spring overshoots past 0)
   const squash = Math.max(-0.35, Math.min(0, 0.95 * sleep.s));
   const dream = smoothstep(0, 1, clamp01(sleep.s)); // how far into the dream (0 awake .. 1 asleep)
@@ -2632,7 +2625,9 @@ applyTheme(theme);
     lb.i = i;
     lb.ph.replaceChildren(srcOf(i).cloneNode(true));
     const cap = shots[i].querySelector("figcaption");
-    lb.cap.textContent = cap ? cap.textContent : "";
+    // the caption, and where you are in the set ("3 / 8")
+    const where = shots.length > 1 ? i + 1 + " / " + shots.length : "";
+    lb.cap.textContent = [cap ? cap.textContent : "", where].filter(Boolean).join("  \u00b7  ");
   }
 
   function open(i) {
@@ -2644,8 +2639,20 @@ applyTheme(theme);
     box.setAttribute("aria-modal", "true");
     box.setAttribute("aria-label", "Photo");
     box.tabIndex = -1;
-    box.innerHTML = '<div class="lb-back"></div><div class="lb-photo"></div><p class="lb-cap" aria-live="polite"></p>';
-    lb = { box, ph: box.querySelector(".lb-photo"), cap: box.querySelector(".lb-cap"), back: box.querySelector(".lb-back"), i };
+    box.innerHTML =
+      '<div class="lb-back"></div><div class="lb-photo"></div>' +
+      '<button class="lb-close lb-ctl" type="button">close</button>' +
+      '<div class="lb-bar">' +
+      '<button class="lb-prev lb-ctl" type="button" aria-label="Previous photo">&larr;</button>' +
+      '<p class="lb-cap" aria-live="polite"></p>' +
+      '<button class="lb-next lb-ctl" type="button" aria-label="Next photo">&rarr;</button>' +
+      "</div>";
+    lb = { box, ph: box.querySelector(".lb-photo"), cap: box.querySelector(".lb-cap"), back: box.querySelector(".lb-back"),
+      ui: [box.querySelector(".lb-bar"), box.querySelector(".lb-close")], i };
+    box.querySelector(".lb-close").addEventListener("click", close);
+    box.querySelector(".lb-prev").addEventListener("click", () => step(-1));
+    box.querySelector(".lb-next").addEventListener("click", () => step(1));
+    if (shots.length < 2) box.querySelectorAll(".lb-prev, .lb-next").forEach((b) => (b.hidden = true));
     fill(i);
     document.body.appendChild(box);
     const to = fit(src.width / src.height);
@@ -2653,7 +2660,7 @@ applyTheme(theme);
     const from = getComputedStyle(srcOf(i)).borderRadius;
     lb.ph.animate([{ ...px(src), borderRadius: from }, { ...px(to), borderRadius: "18px" }], { duration: 700, easing: EASE });
     lb.back.animate([{ opacity: 0 }, { opacity: 0.96 }], { duration: 420, easing: "ease-out" });
-    lb.cap.animate([{ opacity: 0 }, { opacity: 0 }, { opacity: 1 }], { duration: 700 });
+    lb.ui.forEach((el) => el.animate([{ opacity: 0 }, { opacity: 0 }, { opacity: 1 }], { duration: 700 }));
     srcOf(i).style.visibility = "hidden"; // it has lifted out of the grid
     box.focus({ preventScroll: true });
   }
@@ -2661,14 +2668,14 @@ applyTheme(theme);
   function close() {
     if (!lb || lb.closing) return;
     lb.closing = true;
-    const { box, ph, back, cap, i } = lb;
+    const { box, ph, back, ui, i } = lb;
     const src = srcOf(i);
     const to = src.getBoundingClientRect();
     const now = ph.getBoundingClientRect();
     const radius = getComputedStyle(src).borderRadius;
     const a = ph.animate([{ ...px(now), borderRadius: "18px" }, { ...px(to), borderRadius: radius }], { duration: 560, easing: EASE, fill: "forwards" });
     back.animate([{ opacity: 0.96 }, { opacity: 0 }], { duration: 380, easing: "ease-in", fill: "forwards" });
-    cap.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" });
+    ui.forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" }));
     a.onfinish = () => {
       src.style.visibility = "";
       box.remove();
@@ -2703,7 +2710,10 @@ applyTheme(theme);
 
   // a tap closes it, a sideways swipe steps through
   let down = null;
-  addEventListener("pointerdown", (e) => { if (lb && lb.box.contains(e.target)) down = { x: e.clientX, y: e.clientY }; });
+  addEventListener("pointerdown", (e) => {
+    // (the buttons handle their own clicks)
+    if (lb && lb.box.contains(e.target) && !e.target.closest(".lb-ctl")) down = { x: e.clientX, y: e.clientY };
+  });
   addEventListener("pointerup", (e) => {
     if (!lb || !down) return;
     const dx = e.clientX - down.x, dy = e.clientY - down.y;
@@ -2716,7 +2726,13 @@ applyTheme(theme);
     if (e.key === "Escape") { e.stopPropagation(); close(); }
     else if (e.key === "ArrowRight") step(1);
     else if (e.key === "ArrowLeft") step(-1);
-    else if (e.key === "Tab") { e.preventDefault(); lb.box.focus(); } // (keep focus inside while it's open)
+    else if (e.key === "Tab") {
+      // keep focus inside while it's open: Tab cycles through its buttons
+      e.preventDefault();
+      const f = [...lb.box.querySelectorAll(".lb-ctl")].filter((b) => !b.hidden);
+      const k = f.indexOf(document.activeElement);
+      if (f.length) f[(k + (e.shiftKey ? -1 : 1) + f.length + (k < 0 && e.shiftKey ? 1 : 0)) % f.length].focus();
+    }
   }, true);
 })();
 
@@ -2725,7 +2741,9 @@ applyTheme(theme);
 // anything clickable, squishes when you press, and stretches out along the way it's moving,
 // like the orbs do. (Mouse and trackpad only: phones and tablets keep their normal touch.)
 // =====================================================================
-if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
+// (the home page only: on the reading pages the normal cursor stays, so the text cursor shows over
+// words you might want to select, and anyone who relies on an enlarged system cursor keeps it)
+if (document.body.classList.contains("landing") && matchMedia("(hover: hover) and (pointer: fine)").matches) {
   const blob = document.createElement("div");
   blob.className = "cursor-blob";
   blob.setAttribute("aria-hidden", "true");

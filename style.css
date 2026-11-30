@@ -13,6 +13,14 @@
   --photo-fg: #b0b0b0;
   --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --ease: cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  /* type: small capitals come in one size and one letter spacing everywhere (labels, the nav,
+     captions, the clock, hints); 0.65rem (10.4px) is the smallest text on the site */
+  --caps: 0.65rem;
+  --caps-lg: 0.72rem;  /* the larger capitals on ink: project names in their orbs, the card label */
+  --track: 0.16em;
+  /* corners: small things (photos, cards) and big things (the expanded panel, an open photo) */
+  --r-sm: 14px;
+  --r-lg: 24px;
   /* the expanded project panel: its distance from the screen edges (script.js reads these) */
   --panel-pad: 16px;
   --panel-top: 80px;
@@ -95,9 +103,9 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .label {
   display: block;
   margin-bottom: 1.25rem;
-  font-size: 0.65rem;
+  font-size: var(--caps);
   font-weight: 500;
-  letter-spacing: 0.16em;
+  letter-spacing: var(--track);
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -134,8 +142,8 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   position: relative;
   background: var(--photo-bg);
   color: var(--photo-fg);
-  font-size: 0.62rem;
-  letter-spacing: 0.14em;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
   text-transform: uppercase;
   overflow: hidden;
 }
@@ -170,7 +178,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .shot { margin: 0 0 1.75rem; break-inside: avoid; cursor: zoom-in; }
 .shot .photo {
   aspect-ratio: var(--r, 1);
-  border-radius: 14px;
+  border-radius: var(--r-sm);
   transition: border-radius 0.7s var(--ease), scale 0.7s var(--ease);
 }
 @media (hover: hover) {
@@ -178,8 +186,8 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 }
 .shot figcaption {
   margin-top: 0.6rem;
-  font-size: 0.62rem;
-  letter-spacing: 0.16em;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -194,7 +202,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   20%  { opacity: 1; }
   to   { clip-path: inset(0 round 14px); opacity: 1; }
 }
-.project .photo { border-radius: 14px; }
+.project .photo { border-radius: var(--r-sm); }
 
 /* ---------- Lightbox (photos page): a photo grows out of its spot in the grid ---------- */
 .lightbox {
@@ -212,22 +220,43 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .lightbox .lb-photo {
   position: fixed;
   overflow: hidden;
-  border-radius: 18px;
+  border-radius: var(--r-lg);
 }
 .lightbox .lb-photo .photo { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
-.lightbox .lb-cap {
+/* the bottom bar: previous, the caption with where you are ("3 / 8"), next. Close sits top right. */
+.lightbox .lb-bar {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 1.4rem;
+  bottom: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+}
+.lightbox .lb-cap {
   margin: 0;
   max-width: none;
-  text-align: center;
-  font-size: 0.62rem;
-  letter-spacing: 0.16em;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
   text-transform: uppercase;
   color: var(--muted);
 }
+.lightbox .lb-ctl {
+  padding: 0.75rem;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.lightbox .lb-prev, .lightbox .lb-next { font-size: 0.95rem; letter-spacing: 0; }
+.lightbox .lb-ctl[hidden] { display: none; }
+.lightbox .lb-close { position: fixed; top: 0.9rem; right: 0.9rem; }
+@media (hover: hover) { .lightbox .lb-ctl:hover { color: var(--muted); } }
 
 /* ---------- About ---------- */
 /* the portrait lives in a slowly breathing blob, like the orb (the same shapes as the cursor) */
@@ -258,6 +287,14 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .timeline li { display: grid; grid-template-columns: 3.5rem 1fr; gap: 1rem; }
 .timeline li + li { margin-top: 0.55rem; }
 
+/* ---------- A project's own page ---------- */
+.case-head .back { display: inline-flex; margin-bottom: 2.5rem; color: var(--muted); font-size: 0.85rem; }
+.case-head .back:hover { color: var(--fg); }
+.case-head .meta { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
+.case-head .pebbles { margin-top: 0.25rem; }
+.case-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.5rem; }
+.case-pair .shot { margin: 0; }
+
 /* little drops of ink with the label carved out of them, like the project orbs; each one a
    slightly different pebble, and they squish when you touch them */
 .pebbles {
@@ -272,9 +309,9 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   padding: 0.62rem 1rem 0.58rem;
   background: var(--accent);
   color: var(--on-ink);
-  font-size: 0.6rem;
+  font-size: var(--caps);
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: var(--track);
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
@@ -289,24 +326,16 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   100% { scale: 1 1; }
 }
 .pebbles.small { margin: 1rem 0 0; gap: 0.4rem; }
-.pebbles.small li { padding: 0.5rem 0.8rem 0.46rem; font-size: 0.54rem; }
+.pebbles.small li { padding: 0.5rem 0.85rem 0.46rem; font-size: var(--caps); }
 
-/* ---------- Contact ---------- */
-/* a lede and the plain links sit under your name; the orb in the middle holds the same links */
-.contact-top { margin-top: 1rem; }
-.contact-lede { margin: 0 0 0.45rem; font-size: 0.85rem; line-height: 1.55; color: var(--muted); max-width: 36ch; }
-.contact-direct { display: flex; flex-wrap: wrap; gap: 0.2rem 1.4rem; margin: 0; padding: 0; list-style: none; }
-.contact-direct a { font-size: 0.8rem; text-decoration: none; color: var(--fg); }
-.contact-direct .arrow { color: var(--muted); }
-.landing.contact .landing-banner { animation: rise 0.9s var(--ease) both; }
 
 /* ---------- Footer ---------- */
 .site-footer {
   max-width: 520px;
   margin: 0 auto;
   padding: 0 1.5rem 3rem;
-  font-size: 0.65rem;
-  letter-spacing: 0.18em;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -345,6 +374,30 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   -webkit-tap-highlight-color: transparent;
 }
 .orb-wrap.is-dragging .orb { cursor: grabbing; }
+
+/* the little "projects" label beside the floating orb (reading pages), on hover or keyboard focus */
+.orb-tip {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  white-space: nowrap;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.orb-wrap[data-pos$="right"] .orb-tip { right: calc(100% + 2px); }
+.orb-wrap[data-pos$="left"] .orb-tip { left: calc(100% + 2px); }
+.orb-wrap[data-pos="bottom-center"] .orb-tip { top: auto; bottom: calc(100% + 2px); left: 50%; translate: -50% 0; }
+.orb-wrap[data-pos="top-center"] .orb-tip { top: calc(100% + 2px); left: 50%; translate: -50% 0; }
+.orb-wrap.is-inline .orb-tip { display: none; }
+.orb-wrap:not(.is-open):not(.is-docked):not(.is-dragging) .orb:focus-visible + .orb-tip { opacity: 1; }
+@media (hover: hover) {
+  .orb-wrap:not(.is-open):not(.is-docked):not(.is-dragging) .orb:hover + .orb-tip { opacity: 1; }
+}
 .orb-wrap.is-inline .orb { cursor: pointer; }
 
 /* A square canvas centered on the orb, big enough for the whole ring.
@@ -395,9 +448,9 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   border-radius: 50%;
   text-align: center;
   line-height: 1.2;
-  font-size: 0.72rem;
+  font-size: var(--caps-lg);
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: var(--track);
   text-transform: uppercase;
   color: var(--on-ink);
   text-decoration: none;
@@ -450,7 +503,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   box-sizing: border-box;
   padding: 0.9rem 1rem;
   background: var(--bg);
-  border-radius: 14px;
+  border-radius: var(--r-sm);
 }
 /* horizontal: line up with the orb's own edge so nothing runs off the screen */
 .orb-detail[data-h="center"] .orb-hint,
@@ -468,8 +521,8 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .orb-hint {
   width: max-content; /* one line when it fits; it wraps only on a narrow phone */
   text-wrap: balance;  /* (and then into two even lines, never one word left on its own) */
-  font-size: 0.65rem;
-  letter-spacing: 0.18em;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
   text-transform: uppercase;
   color: var(--muted);
   opacity: 0;
@@ -526,8 +579,8 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .d-title { margin: 0 0 0.25rem; font-size: 0.95rem; font-weight: 700; letter-spacing: -0.01em; }
 .d-meta {
   margin: 0 0 0.6rem;
-  font-size: 0.65rem;
-  letter-spacing: 0.18em;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -540,9 +593,6 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   padding-bottom: 1px;
 }
 .d-link:hover { color: var(--accent); }
-.d-link { position: relative; display: inline-block; } /* (the "copied" melt is drawn on top of it) */
-.d-link.is-copy .arrow { display: none; }              /* copying goes nowhere, so no arrow */
-.d-link.is-copy { min-width: 6.8em; text-align: center; } /* one underline width for "copy address" and "copied", so it never jumps */
 
 /* ---------- Expanded project panel ----------
    The ink rectangle is drawn by the shader. These rules move the card onto its
@@ -553,10 +603,35 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   right: var(--panel-pad);
   top: var(--panel-top);
   bottom: var(--panel-bottom);
-  border-radius: 24px;
+  border-radius: var(--r-lg);
   pointer-events: none;
   cursor: pointer;
 }
+/* the project's picture or video, filling the panel above its details (script.js sets its bottom).
+   Until there is one it says what goes there, faintly, in the on-ink color. */
+.panel-media {
+  position: absolute;
+  top: 1.75rem;
+  left: 1.75rem;
+  right: 1.75rem;
+  bottom: 9rem;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--on-ink) 7%, transparent);
+  color: var(--on-ink);
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.panel-media img, .panel-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.panel-media:empty { display: none; }
+.orb-wrap.is-expanded .panel-media { opacity: 1; transition: opacity 0.5s ease 0.45s; }
+.orb-wrap.is-expanded .panel-media:not(:has(img, video)) { color: color-mix(in srgb, var(--on-ink) 45%, transparent); }
+
 /* the panel catches the click now (but not in the first moments: see is-settling in script.js) */
 .orb-wrap.is-expanded:not(.is-settling) .orb-panel { pointer-events: auto; }
 .orb-wrap.is-expanded:not(.is-settling) .orb { pointer-events: none; }
@@ -668,9 +743,9 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   display: grid;
   place-items: center;
   color: var(--on-ink);
-  font-size: 0.7rem;
+  font-size: var(--caps-lg);
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: var(--track);
   text-transform: uppercase;
   opacity: 0;
   pointer-events: none;
@@ -680,8 +755,8 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .now {
   font-variant-numeric: tabular-nums; /* digits keep one width so the seconds do not jiggle */ 
   margin: 0 0 0.6rem;
-  font-size: 0.65rem;
-  letter-spacing: 0.18em;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
   text-transform: uppercase;
   white-space: nowrap;
   max-width: none;
@@ -732,14 +807,33 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 }
 .name-menu a {
   font-weight: 700;
-  font-size: 0.65rem;
-  letter-spacing: 0.18em;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
   text-transform: uppercase;
   text-decoration: none;
   color: var(--muted);
   transition: color 0.2s;
 }
 .name-menu a:hover { color: var(--fg); }
+/* on a touch screen the links get a finger-sized tap area (44px tall) without moving anything */
+@media (pointer: coarse) {
+  .name-menu a { display: inline-block; padding: 0.9rem 0.4rem; margin: -0.9rem -0.4rem; }
+}
+
+/* (the links line up with your name, not with the middle of the two lines) */
+.name-row:has(.name-block) { align-items: baseline; }
+
+/* the one line under your name on the home page: who you are */
+.tagline {
+  margin: 0.2rem 0 0;
+  max-width: none;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--muted);
+  animation: rise 1s var(--ease) 0.1s both;
+}
+.intro-pending .tagline { opacity: 0; animation: none; } /* (during the intro it rises in with the menu) */
+.intro-play .tagline { animation: rise 0.8s var(--ease) both; animation-delay: 1.9s; }
 .name-menu a[aria-current="page"] { color: var(--fg); } /* the current page is the brighter one */
 
 /* on narrow screens the links drop onto their own line under the name (your name can change
