@@ -215,9 +215,11 @@ void main() {
       }
     }
     float d = inkDist(s, pp) * dscale;
-    // A brand-new tiny shape would still add a little ink to its neighbours all at once (a jump),
-    // so the drips (slots 6+) fade their pull in as they grow.
-    float wgt = i >= 6 ? smoothstep(0.0, 5.0, s.z) : 1.0;
+    // Even a tiny shape adds as much ink to its neighbours as a dot would, so one that appears or
+    // vanishes makes them jump (three project orbs shrinking away into the main orb left it ~5px too
+    // big until the moment they hit zero). So every shape fades its pull in as it grows from nothing,
+    // and out as it shrinks back to nothing.
+    float wgt = smoothstep(0.0, 5.0, s.z);
     if (i >= ${I_RING} && i < ${I_RING + 6}) sumRing += smoothstep(0.0, 1.5, s.z) * exp(-d / uRingK); // (beads keep clear of everything, so they only need a short fade)
     else if (float(i) < uSplit) sumBig += wgt * exp(-d / uK);
     else sumSmall += wgt * exp(-d / uK);
@@ -999,6 +1001,26 @@ const ORB_SIZE = inline ? 1 : 40 / 56;
   hintMorph.host = rail;
   hintScope = rail;
 }
+// On the home page the hint shares the bottom row with the clock (bottom right). If the window is
+// too narrow for the hint to sit centred there without running into the clock, it moves up a row.
+// The row is chosen for the longest hint, so it never jumps up or down while the words change.
+const clockEl = document.querySelector(".landing .now");
+function fitHintRow() {
+  if (!clockEl) return;
+  const probe = document.createElement("span"); // (an invisible copy of the hint, just to measure)
+  probe.className = "orb-hint";
+  probe.style.visibility = "hidden";
+  probe.textContent = HINTS.idle;
+  hintScope.appendChild(probe);
+  const halfHint = probe.offsetWidth / 2;
+  probe.remove();
+  const clockLeft = clockEl.getBoundingClientRect().left;
+  // (32px of breathing room, which also covers the clock growing a digit at 10 o'clock)
+  root.classList.toggle("hint-raised", innerWidth / 2 + halfHint + 32 > clockLeft);
+}
+fitHintRow();
+addEventListener("resize", fitHintRow);
+if (document.fonts) document.fonts.ready.then(fitHintRow);
 if (inline) {
   wrap.dataset.pos = "top-center"; // CSS anchor only; the cells form a full ring (see layoutCells)
   wrap.classList.add("is-inline");
@@ -1224,18 +1246,11 @@ const DRIP_FIRST = 2;     // seconds after the orbs come out before the first dr
 const DRIP_DUR = 4;       // seconds one drip takes, bud to swallow
 const drip = { k: -1, start: 0, next: -1, lastK: -1, lastEnd: -Infinity };
 
-// STANDBY: when nobody has touched the page for a while (home page, projects put away), the main orb
-// gets restless and then dozes off.
-//  - After BUD_AFTER seconds a bead of ink buds out of it on a soft neck and is pulled straight
-//    back in, in one smooth motion; every BUD_EVERY seconds another tries from a different side ("there's something in here").
-//  - After SLEEP_AFTER seconds it dreams: it shrinks away to nothing while a ring of DREAM.beads
-//    beads grows around it, and a slow swell runs round the ring. Any mouse move, touch, scroll or
-//    key wakes it: the beads fade as the orb grows back, with a little wobble.
-const BUD_AFTER = 15;
+// STANDBY: when nobody has touched the page for SLEEP_AFTER seconds (home page, projects put away),
+// the main orb dozes off. It dreams: it shrinks away to nothing while a ring of DREAM.beads beads
+// grows around it, and a slow swell runs round the ring. Any mouse move, touch, scroll or key wakes
+// it: the beads fade as the orb grows back, with a little wobble.
 const SLEEP_AFTER = 60;
-const BUD_DUR = 2.1;    // seconds for one bud: out and back in
-const BUD_EVERY = 20;  // seconds from the start of one bud to the start of the next
-const bud = { start: -1, next: 0, ang: Math.random() * Math.PI * 2, abortAt: -1, abortFrom: 0 };
 // the dream's shape; sizes are fractions of the orb's awake radius
 const DREAM = {
   beads: 6,    // (the ink has 6 slots for them)
@@ -1289,7 +1304,7 @@ function measureApproach(now) {
     if (pointer) {
       const a = labels.getBoundingClientRect(); // (a zero-size box at the main orb's center)
       PROJECTS.forEach((p, i) => {
-        if (cellAnim[i].p < 0.9 || off(i)) return; // still on its way out
+        if ((carOn ? ring < 0.9 : cellAnim[i].p < 0.9) || off(i)) return; // still on its way out
         const d = Math.hypot(pointer.x - (a.left + cur[i].x), pointer.y - (a.top + cur[i].y));
         approach[i] = 1 - smoothstep(APPROACH_NEAR, APPROACH_FAR, d);
       });
@@ -1365,108 +1380,98 @@ let docked = -1;    // index of the docked project, or -1
 let informed = false; // the docked project's details are showing (only once the orbs have gathered)
 let nearDock = false;
 
-// CAROUSEL (home page): once a project is docked and its details are showing, its neighbours in
-// the list bud out of the main orb to its left and right, smaller, like the cards either side of a
-// carousel. Tap one, swipe, or press the arrow keys and the row turns: that one melts into the
-// middle, and the one you were looking at comes back out on the other side.
-//  car[i].o = where orb i sits in the row: 0 = the middle (docked), -1 / +1 = left / right of it,
-//             ±2 = waiting, hidden, just past the ends (only with 4+ projects)
-//  car[i].x = its x right now, car[i].s = how much of it shows (0..1),
-//  car[i].exit = ±1 while it slides off that end, before it comes round to the other end
-const CAR_SCALE = 0.6;              // the side orbs' size, as a share of a floating orb
+// CAROUSEL (home page): once a project is docked and its details are showing, every project
+// stands on a ring around the middle, like a carousel seen from a little above: the picked one at
+// the front, big, and the others round the sides and back, smaller and a little higher the further
+// back they are. Tap a side orb, swipe, or press the arrow keys and the whole ring turns, each
+// orb travelling round to its new place (the one at the back passes behind on its way round).
+//
+// The ring is laid over the normal orbs rather than replacing them: underneath, the projects stay
+// gathered inside the main orb (as docking leaves them), and `ring` (0..1) blends every orb from
+// there to its place on the ring. So coming out, folding away for the panel, and letting go are all
+// just `ring` easing to 1 or back to 0. At the front, the main orb hands over to the docked
+// project's own orb (same place, same size), which is what lets the front orb travel off round
+// the ring when it turns.
+const RING_FRONT = (28 * ORB_SIZE * 1.2) / (CELL / 2); // the front orb is the docked main orb's size
+const RING_BACK = 0.3;      // ...the one right at the back this big (sizes in between follow the depth)
+const RING_TILT = 28;       // px the back of the ring sits higher than the front (how far above we look from)
+const RING_TURN = 800;      // ms for one turn
 const carousel = inline && N > 1 && !!field.gl; // (the floating orb on the reading pages sits in a corner: no room)
-let carOn = false;                  // the side orbs are out
-const car = PROJECTS.map(() => ({ o: 0, x: 0, s: 0, exit: 0 }));
-const carS = PROJECTS.map(() => 1);          // each orb's size factor (1, or smaller in the carousel)
-const drawnR = PROJECTS.map(() => CELL / 2); // each orb's radius at rest right now (to hang its name under)
-// how far the side orbs sit from the middle: wide on a big screen, closer on a phone
-const carGap = () => Math.min(190, W / 2 - (CELL * CAR_SCALE) / 2 - 34);
-// where orb i sits in the row around the docked one, counting round the list both ways
+let carOn = false;          // the ring is out (or on its way out)
+let carAt = 0;              // ...from this time (it waits while the panel folds back)
+let carUntil = Infinity;    // ...and folds away at this time (letting go: it waits for the details to fade)
+const CARD_FADE = 200;      // ms the ring waits for the details to fade. The card's opacity transition (CSS) takes
+                            // 300, but by 200 it's ~90% gone: overlapping a little still reads as text first, then
+                            // blobs, without a still moment in between
+let ring = 0;               // how far out the ring is, 0..1 (eased in the frame loop)
+let ringFront = -1;         // the orb at the front, that takes over from the main orb (kept after letting go)
+const STEP = (2 * Math.PI) / Math.max(N, 3);  // the angle between neighbours on the ring
+const ang = PROJECTS.map(() => 0);             // each orb's angle on the ring right now (0 = front)
+const turn = { from: [], to: PROJECTS.map(() => 0), start: -1 }; // the turn in progress
+const drawnR = PROJECTS.map(() => CELL / 2);   // each orb's radius at rest right now (to hang its name under)
+// how far round the sides sit: wide on a big screen, closer on a phone
+const carGap = () => Math.min(200, W / 2 - (CELL * ringScale(STEP)) / 2 - 34);
+// size on the ring at angle a: biggest at the front, smallest at the back
+function ringScale(a) { return RING_BACK + (RING_FRONT - RING_BACK) * (1 + Math.cos(a)) / 2; }
+// where on screen angle a is, from the main orb's center (the ring's radius puts the side orbs at carGap)
+function ringPos(a) {
+  const R = carGap() / Math.sin(STEP);
+  return { x: R * Math.sin(a), y: -RING_TILT * (1 - Math.cos(a)) / 2 };
+}
+// where orb i sits around the docked one, counting round the list both ways (0 = front)
 function carOffset(i) {
   let o = (((i - docked) % N) + N) % N;
   if (o > N / 2) o -= N;
   return o;
 }
-// only the two orbs either side are clickable (the docked one is inside the main orb)
+// only the two orbs either side of the front can be tapped (the front one is the main orb's button)
 function syncCarLabels() {
-  labelItems.forEach((li, i) => li.classList.toggle("is-side", carOn && i !== docked && Math.abs(car[i].o) === 1));
+  labelItems.forEach((li, i) => li.classList.toggle("is-side", carOn && Math.abs(carOffset(i)) === 1 && docked >= 0));
   const f = document.activeElement;
   if (f && labels.contains(f) && !f.closest("li.is-side")) orb.focus({ preventScroll: true });
 }
-// the neighbours bud out to the sides (with the same gum strand as when the orbs spread out)
+// bring the ring out (after `delay` ms)
 function carouselOut(delay) {
   if (!carousel || docked < 0 || carOn) return;
   carOn = true;
+  carAt = performance.now() + (reduceMotion ? 0 : delay || 0);
+  carUntil = Infinity;
+  ringFront = docked;
+  if (ring < 0.01) {
+    // coming out fresh: everyone starts in their place (rather than turning from wherever they were)
+    PROJECTS.forEach((_, i) => { ang[i] = turn.to[i] = carOffset(i) * STEP; });
+    turn.start = -1;
+  }
   wrap.classList.add("is-carousel");
-  const g = carGap();
-  PROJECTS.forEach((_, i) => {
-    if (i === docked) return;
-    const k = car[i];
-    k.o = carOffset(i);
-    k.exit = 0;
-    const a = Math.min(2, Math.abs(k.o));
-    k.x = Math.sign(k.o) * a * g;
-    k.s = a === 1 ? 1 : 0;
-    carS[i] = CAR_SCALE * k.s;
-    spot[i].x = home[i].x = k.x;
-    spot[i].y = home[i].y = 0;
-    flying[i] = false;
-    if (a === 1) animCell(i, true, delay + (k.o > 0 ? 90 : 0), 1100);
-    else Object.assign(cellAnim[i], { p: 1, from: 1, to: 1, start: 0, dur: 1, opening: false }); // (waits, unseen)
-  });
   syncCarLabels();
   wake();
 }
-// ...and fold back into the main orb (when the panel opens)
+// ...and fold it away (when the panel opens, or the project is let go)
 function carouselIn() {
   if (!carOn) return;
   carOn = false;
   wrap.classList.remove("is-carousel");
-  PROJECTS.forEach((_, i) => { if (i !== docked) animCell(i, false, 0); });
   syncCarLabels();
   wake();
 }
-// turn the row one step: dir = +1 brings in the one on the right, -1 the one on the left
+// turn the ring one place: dir = +1 brings round the one on the right, -1 the one on the left
 function rotate(dir) {
   if (!carOn || docked < 0 || ex.on) return;
   const was = docked;
   const next = (((docked + dir) % N) + N) % N;
   if (next === was) return;
   haptic("tap");
-  // the new one melts into the middle, from wherever it is right now
-  const h = held[next];
-  h.x = cur[next].x;
-  h.y = cur[next].y;
-  h.w = h.tw = 1;
-  h.tx = h.ty = 0;
-  h.tdock = 1;
-  animCell(next, false, 0);
-  docked = next;
-  car[next].o = 0;
-  car[next].exit = 0;
-  // the one you were looking at lets go of the main orb and buds out on the other side
-  const hw = held[was];
-  hw.tw = 0;
-  hw.tdock = 0;
-  const g = carGap();
-  PROJECTS.forEach((_, i) => {
-    if (i === next) return;
-    const k = car[i];
-    const o = carOffset(i);
-    if (i === was) {
-      Object.assign(k, { o, exit: 0, x: o * g, s: 1 });
-      carS[i] = CAR_SCALE;
-      spot[i].x = k.x;
-      spot[i].y = 0;
-      animCell(i, true, 60, 1100);
-      return;
-    }
-    // the rest slide one place along; one that runs off an end comes round to the other end
-    const along = k.o - dir;
-    if (o !== along) k.exit = Math.sign(along);
-    k.o = o;
-  });
-  // the details swap over once it's melted in (the frame loop shows them again: see informed)
+  // every orb moves one place round, from wherever it is right now (even mid-turn)
+  turn.from = ang.slice();
+  turn.to = turn.to.map((a) => a - dir * STEP);
+  turn.start = performance.now();
+  // underneath, the new one takes the old one's place inside the main orb (out of sight while the ring
+  // is out; it matters when the ring folds away again)
+  Object.assign(held[was], { w: 0, tw: 0, dock: 0, tdock: 0 });
+  Object.assign(held[next], { x: 0, y: 0, tx: 0, ty: 0, w: 1, tw: 1, dock: 1, tdock: 1 });
+  cellAnim[next].p = cellAnim[next].from = cellAnim[next].to = 0;
+  docked = ringFront = next;
+  // the details swap over once it has come round to the front (see the frame loop)
   informed = false;
   wrap.classList.remove("is-informed");
   reached = reachWant = -1;
@@ -1476,9 +1481,9 @@ function rotate(dir) {
   syncCarLabels();
   wake();
 }
-// bring orb i into the middle (a tap on a side orb)
+// bring orb i round to the front (a tap on a side orb)
 function goTo(i) {
-  const o = car[i].o;
+  const o = carOffset(i);
   if (o) rotate(Math.sign(o));
 }
 try { localStorage.removeItem("dock-hint-seen"); } catch (e) {} // an older version remembered this forever
@@ -1569,8 +1574,10 @@ function undock(reopen) {
   informed = false;
   wrap.classList.remove("is-docked", "is-informed");
   if (carOn) {
-    // the side orbs: they spread out with the rest, or fold away with them
-    carOn = false;
+    // un-inform, then gather (opening in reverse): the details fade first, and the ring stays out
+    // until they've nearly gone, then folds back into the main orb (the frame loop does that at carUntil).
+    // Meanwhile nothing on it can be tapped.
+    carUntil = performance.now() + (reduceMotion ? 0 : CARD_FADE);
     wrap.classList.remove("is-carousel");
     syncCarLabels();
     if (!reopen) startCells(false);
@@ -2153,37 +2160,35 @@ function frame(now) {
 
   const orbCX = ox + driftX;
   const orbCY = oy + driftY + orbR * (1 - 1 / Math.sqrt(1 + squash));
-  const orbDrawR = orbR * (1 - smoothstep(0.25, 0.7, e)) * (1 - smoothstep(0.1, 0.8, dream)); // dreaming, it shrinks away
-  put(I_ORB, orbCX, orbCY, orbDrawR, 1);
-
-  // bud tease: a bead pushes out on a neck of ink and is pulled back
-  const budOK = standby && idleSec > BUD_AFTER && sleep.s < 0.15 && sleepGoal === 0;
-  if (bud.start < 0 && budOK && nowS >= bud.next) {
-    bud.start = nowS;
-    bud.ang += GOLDEN; // each try comes from a different side
-    bud.abortAt = -1;
-  }
-  if (bud.start >= 0) {
-    const u = (nowS - bud.start) / BUD_DUR;
-    // one smooth swell: it eases out, slows to a stop at its furthest, and eases back in
-    let ext = 0.5 - 0.5 * Math.cos(2 * Math.PI * clamp01(u));
-    if (!budOK && bud.abortAt < 0) { bud.abortAt = nowS; bud.abortFrom = ext; } // someone's back: retract now
-    if (bud.abortAt >= 0) ext = bud.abortFrom * (1 - smoothstep(0, 0.35, nowS - bud.abortAt));
-    const done = bud.abortAt >= 0 ? nowS - bud.abortAt > 0.35 : u >= 1;
-    if (done) {
-      bud.next = bud.start + BUD_EVERY;
-      bud.start = -1;
-    } else {
-      // it starts right at the orb's edge and grows from nothing there, so only that spot bulges
-      // (a bead starting deep inside would swell the whole orb first); then it travels out far enough
-      // for a thin neck to show, never so far that it snaps
-      const d = orbR * (0.85 + 0.9 * ext);
-      const br = orbR * 0.38 * smoothstep(0, 0.45, ext);
-      put(I_DRIP + 4, orbCX + Math.cos(bud.ang) * d, orbCY + Math.sin(bud.ang) * d, br, 9);
+  // the carousel: ease the ring out or in, and turn it
+  if (carOn && now >= carUntil) { carOn = false; carUntil = Infinity; } // (let go, and the details have faded)
+  const ringGoal = carOn && now >= carAt ? 1 : 0;
+  ring += (ringGoal - ring) * smooth(ringGoal ? 5 : 7);
+  if (Math.abs(ringGoal - ring) < 0.002) ring = ringGoal;
+  let ringMoving = ring !== ringGoal;
+  if (turn.start >= 0) {
+    const q = clamp01((now - turn.start) / (reduceMotion ? 1 : RING_TURN));
+    const ez = q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2; // ease in and out
+    PROJECTS.forEach((_, i) => { ang[i] = turn.from[i] + (turn.to[i] - turn.from[i]) * ez; });
+    ringMoving = true;
+    // nearly round: bring the new details in
+    if (q > 0.85 && !informed && docked >= 0) {
+      informed = true;
+      if (cardFor !== docked) fillCard(docked);
+      wrap.classList.add("is-informed");
     }
-  } else if (!budOK) {
-    bud.next = Math.max(bud.next, nowS + 1); // (first bud comes a beat after going idle)
+    if (q >= 1) {
+      turn.start = -1;
+      // keep the angles tidy (between -180° and 180°) so they never wind up
+      PROJECTS.forEach((_, i) => { ang[i] = turn.to[i] = Math.atan2(Math.sin(ang[i]), Math.cos(ang[i])); });
+    }
   }
+  // the main orb hands the front over to the docked project's own orb as the ring comes out
+  // (it shrinks away as that one grows in its place: see the cells below)
+  const orbHand = 1 - ring;
+  const orbFullR = orbR * (1 - smoothstep(0.25, 0.7, e)) * (1 - smoothstep(0.1, 0.8, dream)); // dreaming, it shrinks away
+  const orbDrawR = orbFullR * orbHand;
+  put(I_ORB, orbCX, orbCY, orbDrawR, 1);
 
   // dreaming: a ring of beads. Each bead's size follows a swell that runs round the ring. Nothing
   // ever splits off or merges: wherever ink pulls apart or joins, the neck between pinches into
@@ -2241,31 +2246,9 @@ function frame(now) {
   if (loY > hiY) loY = hiY = (loY + hiY) / 2;
   const tv = carry && carry.moved ? throwVelocity(carry) : { x: 0, y: 0 };
   let dockNow = -1;
-  let carMoving = false;
-  const carG = carGap();
   for (let i = 0; i < N; i++) {
     const s = spot[i];
     if (isHeld(i)) { s.x = held[i].x; s.y = held[i].y; continue; }
-    if (carOn && i !== docked) {
-      // in the carousel: glide to its place in the row (or off an end and round to the other)
-      const k = car[i];
-      let o = k.o;
-      if (k.exit) {
-        if (k.s < 0.04) { k.x = -k.exit * 2 * carG; k.exit = 0; } // gone: it comes round from the far end
-        else o = k.exit * 2;
-      }
-      const a = Math.min(2, Math.abs(o));
-      const tx = Math.sign(o) * a * carG;
-      const ts = a === 1 ? 1 : 0;
-      k.x += (tx - k.x) * smooth(7);
-      k.s += (ts - k.s) * smooth(k.exit ? 12 : 8);
-      if (Math.abs(tx - k.x) > 0.3 || Math.abs(ts - k.s) > 0.004) carMoving = true;
-      // still a drop of ink: it bobs a little where it sits
-      const d = DRIFT[i];
-      s.x = home[i].x = k.x + 0.35 * d.ax * Math.sin(t * d.a1 + d.ph);
-      s.y = home[i].y = 0.35 * d.ay * Math.sin(t * d.b1 + d.ph * 1.3);
-      continue;
-    }
     if (flying[i]) {
       // in flight: coast, lose speed to friction, bounce off the edges
       const v = vel[i];
@@ -2296,7 +2279,7 @@ function frame(now) {
   }
   // Separation (two passes so three orbs in a huddle all settle): orbs can touch and melt together
   // like ink but not sit on top of each other, and they keep off the main orb.
-  for (let pass = 0; pass < 2 && !carOn; pass++) { // (the carousel keeps its own spacing)
+  for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < N; i++) {
       for (let j = i + 1; j < N; j++) {
         const dx = spot[j].x - spot[i].x;
@@ -2346,7 +2329,7 @@ function frame(now) {
     }
   }
   for (let i = 0; i < N; i++) {
-    if (isHeld(i) || (carOn && i !== docked)) continue; // (the carousel's ends can be off screen)
+    if (isHeld(i)) continue;
     spot[i].x = Math.min(Math.max(spot[i].x, loX), hiX);
     spot[i].y = Math.min(Math.max(spot[i].y, loY), hiY);
   }
@@ -2357,7 +2340,7 @@ function frame(now) {
     dock(dockNow);
   }
 
-  let cellsMoving = carMoving || flying.some(Boolean); // coasting orbs need full-rate frames
+  let cellsMoving = ringMoving || flying.some(Boolean); // coasting orbs need full-rate frames
   cellAnim.forEach((c, i) => {
     let p;
     if (now < c.start) {
@@ -2377,14 +2360,11 @@ function frame(now) {
     if (h.tw === 0 && h.w < 0.003) h.w = 0;
     if (Math.abs(h.w - h.tw) > 0.004 || Math.abs(h.dock - h.tdock) > 0.004) cellsMoving = true;
     hoverScale[i] += (approachScale(i) - hoverScale[i]) * smooth(14); // swells as you reach for it
-    // its size: smaller in the carousel; back to full size as it spreads out again
-    // (one folding away keeps whatever size it has, rather than swelling on its way in)
-    if (carOn) carS[i] = i === docked ? carS[i] + (CAR_SCALE - carS[i]) * smooth(10) : CAR_SCALE * car[i].s;
-    else if (c.to > 0) carS[i] += (1 - carS[i]) * smooth(6);
-    drawnR[i] = (CELL / 2) * carS[i];
+    // on the ring its size comes from how far back it is
+    drawnR[i] = (CELL / 2) * (1 + (ringScale(ang[i]) - 1) * ring);
     // parked cells (p near 0) shrink to nothing so they don't fatten the orb they hide in
     const grow = clamp01(p / 0.14);
-    const radius = drawnR[i] * (0.35 + 0.65 * p) * hoverScale[i] * grow * grow * (3 - 2 * grow) * (1 - h.dock);
+    let radius = (CELL / 2) * (0.35 + 0.65 * p) * hoverScale[i] * grow * grow * (3 - 2 * grow) * (1 - h.dock);
     // close neighbours reach toward each other:
     // the ink bulges across the gap and a neck forms before they even touch
     let nx = 0;
@@ -2403,8 +2383,35 @@ function frame(now) {
     nlean[i].x += (nx - nlean[i].x) * smooth(10);
     nlean[i].y += (ny - nlean[i].y) * smooth(10);
     if (Math.abs(nx - nlean[i].x) + Math.abs(ny - nlean[i].y) > 0.05) cellsMoving = true;
-    const cx = spot[i].x * p * (1 - h.w) + h.x * h.w + nlean[i].x;
-    const cy = spot[i].y * p * (1 - h.w) + h.y * h.w + nlean[i].y;
+    let cx = spot[i].x * p * (1 - h.w) + h.x * h.w + nlean[i].x;
+    let cy = spot[i].y * p * (1 - h.w) + h.y * h.w + nlean[i].y;
+    // the carousel: blend from there to its place on the ring. (The docked one blends in twice as
+    // fast while the main orb hands over to it, so the front never dips in size as one replaces the other.)
+    if (ring > 0) {
+      const k = ring;
+      const rp = ringPos(ang[i]);
+      const back = 1 - (1 + Math.cos(ang[i])) / 2; // (the further back, the more it bobs, like the floating orbs)
+      const d = DRIFT[i];
+      rp.x += driftX + 0.35 * back * d.ax * Math.sin(t * d.a1 + d.ph);
+      rp.y += driftY + 0.35 * back * d.ay * Math.sin(t * d.b1 + d.ph * 1.3);
+      cx += (rp.x - cx) * k;
+      cy += (rp.y - cy) * k;
+      const ringR = (CELL / 2) * ringScale(ang[i]) * hoverScale[i];
+      radius += (ringR - radius) * k;
+      if (i === ringFront && orbDrawR > 0.01) {
+        // The hand-over at the front: the shader melts overlapping shapes together with a smooth union
+        // (it adds up e^(r/k) for every shape, k = INK.k), so two shapes on the same spot come out
+        // bigger than either. Size this one so that, together with what's left of the main orb, they
+        // make exactly one orb of size R:  e^(a/k) + e^(b/k) = e^(R/k)  =>  b = k ln(e^(R/k) - e^(a/k)).
+        // R slides from the main orb's own size (ring 0) to the front orb's (ring 1), so when the ring
+        // folds away after letting go, the pair eases down to the main orb's closed size together
+        // (aiming at the front size the whole way left it to drop the difference all at once at the end).
+        const K = INK.k;
+        const R = orbFullR + (ringR - orbFullR) * ring;
+        const b = K * Math.log(Math.max(1e-6, Math.exp(R / K) - Math.exp(orbDrawR / K)));
+        radius = Math.max(radius, b);
+      }
+    }
     // jelly: how fast is this orb moving on screen? (this covers dragging, flying, drifting and popping out)
     const jl = jelly[i];
     if (jl.ok && dt > 0.001) {
@@ -2478,9 +2485,8 @@ function frame(now) {
   if (reached >= 0 || performance.now() < capUntil) placeCaptions(); // (the names follow their orbs)
   // gather, then inform: the picked project's details show only once every orb is back inside the
   // main one (the others folded home, the picked one melted in). is-informed lets the card in.
-  // (in the carousel the side orbs stay out, so only the one coming into the middle counts)
-  if (docked >= 0 && !informed && held[docked].dock > 0.95 &&
-      cellAnim.every((c, i) => c.p < 0.02 || (carOn && i !== docked))) {
+  // (once the carousel is out, turning it brings the details back instead: see the turn above)
+  if (docked >= 0 && !informed && !carOn && held[docked].dock > 0.95 && cellAnim.every((c) => c.p < 0.02)) {
     informed = true;
     if (cardFor !== docked) fillCard(docked); // (turning the carousel swaps the details while they're hidden)
     wrap.classList.add("is-informed");

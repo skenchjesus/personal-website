@@ -15,11 +15,13 @@
   --on-ink: #ffffff;     /* text that sits on the ink (the menu labels) */
   --photo-bg: #f4f4f4;   /* photo placeholders */
   --photo-fg: #b0b0b0;
-  /* fonts (loaded from Google Fonts in each page's <head>): one for everything you read, one for
-     the small interface text (see "Interface text" below). Both Inter for now; to try another
-     font, change these and the Google Fonts link. */
-  --font-read: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-ui: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  /* fonts: one for everything you read, one for the small interface text (see "Interface text"
+     below). Both Helvetica: it's built into every Mac, iPhone and iPad, so nothing is downloaded.
+     Helvetica Neue comes first because it's the fuller version, with a medium weight between
+     regular and bold (the plain Helvetica on a Mac only has regular and bold). Windows and Android
+     don't have Helvetica, so they fall back to Arial, its closest built-in look-alike. */
+  --font-read: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-ui: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --ease: cubic-bezier(0.2, 0.9, 0.3, 1.1);
   /* type: small capitals come in one size and one letter spacing everywhere (labels, the nav,
      captions, the clock, hints); 0.65rem (10.4px) is the smallest text on the site */
@@ -556,8 +558,9 @@ html:has(.orb-wrap.is-carousel) { touch-action: pan-y; }
 .hint-on .orb-hint { opacity: 1; }
 .hint-on.hint-wait .orb-hint { transition-delay: 1.4s; }
 
-/* The hint sits in the bottom row, centred: on the home page on the same line as the clock (on a
-   phone the two wouldn't fit side by side, so the hint sits just above the clock). */
+/* The hint sits in the bottom row, centred: on the home page on the same line as the clock (when
+   the window is too narrow for the two side by side, script.js adds hint-raised and the hint
+   sits just above the clock instead: see fitHintRow). */
 .hint-rail {
   position: fixed;
   left: 0;
@@ -574,9 +577,7 @@ html:has(.orb-wrap.is-carousel) { touch-action: pan-y; }
   translate: -50% 0;
   text-align: center;
 }
-@media (max-width: 720px) {
-  .hint-rail { bottom: 3.15rem; }
-}
+.hint-raised .hint-rail { bottom: 3.15rem; }
 /* on the reading pages the floating orb lives down in a corner and its orbs fan out above it, so the
    hint floats just under the header instead (script.js sets its top), on a backing so it stays
    readable over the text */
