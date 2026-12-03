@@ -7,11 +7,19 @@
   --bg: #ffffff;
   --fg: #111111;
   --muted: #707070; /* 5:1 on white, readable at small sizes */
-  --accent: #0a0a0c;     /* the ink: the color of the orb, cells and drops */
+  /* the same two colors for text that inverts over the ink (see "Text the ink can pass under"):
+     each is white minus the color it should look on the page, so the page subtracts back to it */
+  --x-fg: #eeeeee;
+  --x-muted: #8f8f8f;
+  --accent: #0a0a0c;    /* the ink: the color of the orb, cells and drops */
   --on-ink: #ffffff;     /* text that sits on the ink (the menu labels) */
   --photo-bg: #f4f4f4;   /* photo placeholders */
   --photo-fg: #b0b0b0;
-  --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  /* fonts (loaded from Google Fonts in each page's <head>): one for everything you read, one for
+     the small interface text (see "Interface text" below). Both Inter for now; to try another
+     font, change these and the Google Fonts link. */
+  --font-read: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-ui: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --ease: cubic-bezier(0.2, 0.9, 0.3, 1.1);
   /* type: small capitals come in one size and one letter spacing everywhere (labels, the nav,
      captions, the clock, hints); 0.65rem (10.4px) is the smallest text on the site */
@@ -23,14 +31,20 @@
   --r-lg: 24px;
   /* the expanded project panel: its distance from the screen edges (script.js reads these) */
   --panel-pad: 16px;
-  --panel-top: 80px;
+  --panel-top: 55px;   /* the header ends about 39px down, so this leaves the same 16px as the sides */
   --panel-bottom: 56px;
+}
+/* on a phone the page links drop under your name, so the header is taller (it ends about 65px down) */
+@media (max-width: 560px) {
+  :root { --panel-top: 80px; }
 }
 
 :root[data-theme="dark"] {
   --bg: #0a0a0c;
   --fg: #ecebe7;
   --muted: #8a8a90;
+  --x-fg: #f6f5f3;    /* (on the dark page: the color it should look, plus the page's own color) */
+  --x-muted: #94949c;
   --accent: #f1efe9;
   --on-ink: #0a0a0c;
   --photo-bg: #151518;
@@ -44,7 +58,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
-  font-family: var(--sans);
+  font-family: var(--font-read);
   font-size: 14px;
   font-weight: 400;
   line-height: 1.8;
@@ -54,6 +68,13 @@ body {
 
 a { color: inherit; }
 :focus-visible { outline: 1px solid var(--fg); outline-offset: 4px; border-radius: 4px; }
+
+/* Interface text: the menu, hints, labels, captions, dates and the clock use --font-ui, so the
+   reading font can change without making the tiny spaced capitals fussy. */
+.name-menu a, .orb-hint, .orb-tip, .labels a, .now, .site-footer, .label, .meta, .pebbles li,
+.photo, .panel-media, .shot figcaption, .lightbox, .d-meta, .d-link, .card-label, .case-head .back {
+  font-family: var(--font-ui);
+}
 
 /* ---------- Column ---------- */
 .page {
@@ -66,7 +87,7 @@ a { color: inherit; }
 .masthead {
   display: inline-flex;
   align-items: center;
-  margin-top: 1.675rem; /* was 2.5rem: 33% less, matching the landing page */
+  margin-top: 0.8375rem; /* half the old 1.675rem, matching the landing page */
   text-decoration: none;
   font-size: 0.7rem;
   font-weight: 700;
@@ -167,15 +188,11 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .project .photo { margin: 1.5rem 0 0; transition: transform 0.6s var(--ease); }
 .project:hover .photo { transform: scale(1.015); }
 
-/* ---------- Gallery (photos page) ----------
-   Two columns of photos in their own shapes (three on a wide screen), each with a caption.
-   As you scroll to a photo it spreads in like a drop of ink: a small round drop that opens out
-   into the rounded rectangle (script.js adds .in). Hover rounds its corners a little more. */
-.page.wide { max-width: 960px; }
-.page.wide + .site-footer { max-width: 960px; }
-.gallery { columns: 2; column-gap: 1.5rem; }
-@media (min-width: 900px) { .gallery { columns: 3; } }
-.shot { margin: 0 0 1.75rem; break-inside: avoid; cursor: zoom-in; }
+/* ---------- Screenshots on a project's page ----------
+   Each one is a photo in its own shape with a caption. As you scroll to it, it spreads in like a
+   drop of ink: a small round drop that opens out into the rounded rectangle (script.js adds .in).
+   Hover rounds its corners a little more; a tap opens it large. */
+.shot { margin: 0 0 1.75rem; cursor: zoom-in; }
 .shot .photo {
   aspect-ratio: var(--r, 1);
   border-radius: var(--r-sm);
@@ -204,7 +221,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 }
 .project .photo { border-radius: var(--r-sm); }
 
-/* ---------- Lightbox (photos page): a photo grows out of its spot in the grid ---------- */
+/* ---------- Lightbox (a project's page): a screenshot grows out of its spot on the page ---------- */
 .lightbox {
   position: fixed;
   inset: 0;
@@ -479,6 +496,13 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   -webkit-touch-callout: none;  /* no iOS link preview on long-press */
 }
 .orb-wrap.is-carrying .labels a { cursor: grabbing; }
+/* The carousel (home page, while a project is docked): only the two orbs either side of the docked one
+   can be tapped; a tap brings that one into the middle (so it's a pointer, not a grab) */
+.orb-wrap.is-carousel .labels { visibility: visible; transition-delay: 0s; }
+.orb-wrap.is-carousel .labels li:not(.is-side) { visibility: hidden; }
+.orb-wrap.is-carousel .labels li.is-side a { opacity: 1; transform: none; pointer-events: auto; cursor: pointer; transition-delay: 0s; }
+/* a sideways swipe turns it, so the browser mustn't take a sideways finger for its own gestures */
+html:has(.orb-wrap.is-carousel) { touch-action: pan-y; }
 
 /* ---------- Project details: a hint, then the docked project ---------- */
 /* A zero-size anchor at the orb's center, like .menu-box; the hint and the
@@ -568,13 +592,15 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .orb-detail[data-h="center"] .detail-card { translate: -50% 6px; }
 .orb-detail[data-v="above"] .detail-card { translate: 0 -6px; }
 .orb-detail[data-h="center"][data-v="above"] .detail-card { translate: -50% -6px; }
-.orb-wrap.is-docked .detail-card {
+/* the card comes in once the orbs have all gathered back into the main one (script.js adds
+   is-informed then): first gather, then inform */
+.orb-wrap.is-docked.is-informed .detail-card {
   opacity: 1;
   pointer-events: auto;
   translate: 0 0;
-  transition-delay: 0.25s;
+  transition-delay: 0.08s;
 }
-.orb-wrap.is-docked .orb-detail[data-h="center"] .detail-card { translate: -50% 0; }
+.orb-wrap.is-docked.is-informed .orb-detail[data-h="center"] .detail-card { translate: -50% 0; }
 
 .d-title { margin: 0 0 0.25rem; font-size: 0.95rem; font-weight: 700; letter-spacing: -0.01em; }
 .d-meta {
@@ -703,7 +729,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   top: 0;
   left: 0;
   right: 0;
-  padding: 1.675rem 1.5rem 0; /* was 2.5rem: 33% less space above the name */
+  padding: 0.8375rem 1.5rem 0; /* half the old 1.675rem: the header sits close to the top */
   text-align: left;
 }
 
@@ -784,17 +810,46 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 /* ---------- Header: your name on the left, the pages on the right ---------- */
 .name-row { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; }
 /* inner pages: the same full-width header as the home page (it sits above the text column) */
-.name-row.on-page { margin-top: 1.675rem; padding: 0 1.5rem; }
+.name-row.on-page { margin-top: 0.8375rem; padding: 0 1.5rem; }
 .name-row.on-page .masthead { margin-top: 0; font-size: 1.0125rem; letter-spacing: -0.015em; }
 .masthead { font-family: inherit; }
 
-/* Your name is the way home on every page; hovering it grows it 10% from its center */
-.name-link { display: inline-block; color: inherit; text-decoration: none; }
+/* Your name is the way home on every other page (.masthead). On the home page it's just your name
+   (.name-link, not a link at all), so the ink-blob cursor doesn't swell over it the way it does
+   over links (and where there's no blob cursor, it's the normal arrow, not a pointing hand). */
+.name-link { display: inline-block; color: inherit; text-decoration: none; cursor: default; }
+
+/* ---------- Your handwriting ----------
+   Your name in your own hand (handwriting/name.svg, traced from a photo by
+   tools/trace_handwriting.py). The drawing is a stencil ("mask") over a block filled with the
+   text color, so it's black on a light page and white on a dark one. It's sized by its letter
+   height (--cap), and sits on the line however far its strokes hang below it (--below). */
+.name-art {
+  display: inline-block;
+  height: calc(var(--hh) * var(--cap));                    /* --hh: its height, in letter heights */
+  aspect-ratio: var(--ar);                                 /* (its own shape, so it never stretches) */
+  vertical-align: calc(-1 * var(--below) * var(--cap));    /* drop it so its letters sit on the line */
+  background-color: currentColor;
+  -webkit-mask: var(--src) no-repeat center / contain;
+  mask: var(--src) no-repeat center / contain;
+}
+.name-art {
+  /* traced with: --box 470,510,1560,700 --boost 0,105,1.8 (the M a little bolder)
+     --kern 105,-10.5 --kern 169,-12.5 --kern 226,-8 --kern 802,-23 (M-I, I-C, C-H and I-G closed
+     up). The numbers are the drawing's width and height, its letter height (62.9) and how far it
+     hangs below the line */
+  --src: url("handwriting/name.svg?v=4");
+  --ar: 975.9 / 85.6;
+  --hh: calc(85.6 / 62.9);
+  --below: calc(13.6 / 62.9);
+}
+/* letter height for your name */
 .name-link,
+.masthead { --cap: 0.76rem; }
+/* hovering your name grows it a little, as a hint that it takes you home (inner pages only) */
 .masthead { transform-origin: center; transition: transform 0.35s var(--ease); }
 @media (hover: hover) {
-  .name-link:hover,
-  .masthead:hover { transform: scale(1.1); }
+  .masthead:hover { transform: scale(1.05); }
 }
 
 .name-menu ul {
@@ -811,33 +866,27 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   letter-spacing: var(--track);
   text-transform: uppercase;
   text-decoration: none;
-  color: var(--muted);
-  transition: color 0.2s;
+  color: var(--fg);
+  transition: opacity 0.25s;
 }
-.name-menu a:hover { color: var(--fg); }
+/* point at one link and the others fade back (the same as the link lists on the inner pages) */
+@media (hover: hover) {
+  .name-menu ul:hover a { opacity: 0.35; }
+  .name-menu ul:hover a:hover { opacity: 1; }
+}
 /* on a touch screen the links get a finger-sized tap area (44px tall) without moving anything */
 @media (pointer: coarse) {
   .name-menu a { display: inline-block; padding: 0.9rem 0.4rem; margin: -0.9rem -0.4rem; }
 }
 
-/* (the links line up with your name, not with the middle of the two lines) */
-.name-row:has(.name-block) { align-items: baseline; }
-
-/* the one line under your name on the home page: who you are */
-.tagline {
-  margin: 0.2rem 0 0;
-  max-width: none;
-  font-size: 0.85rem;
-  line-height: 1.4;
-  color: var(--muted);
-  animation: rise 1s var(--ease) 0.1s both;
+/* the page you're on gets a thin line under it */
+.name-menu a[aria-current="page"] {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.45em;
 }
-.intro-pending .tagline { opacity: 0; animation: none; } /* (during the intro it rises in with the menu) */
-.intro-play .tagline { animation: rise 0.8s var(--ease) both; animation-delay: 1.9s; }
-.name-menu a[aria-current="page"] { color: var(--fg); } /* the current page is the brighter one */
 
-/* on narrow screens the links drop onto their own line under the name (your name can change
-   length as it melts into a project's, so the two can't share one line on a phone) */
+/* on narrow screens the links drop onto their own line under the name */
 @media (max-width: 560px) {
   .name-row { flex-wrap: wrap; gap: 0.35rem 1.25rem; }
   .name-menu { flex-basis: 100%; }
@@ -850,6 +899,13 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   animation: ink-in 0.85s cubic-bezier(0.2, 0.9, 0.3, 1.05) both;
   animation-delay: calc(1s + var(--ci) * 0.05s);
 }
+/* (your handwriting writes itself in, left to right, as if the pen were moving) */
+.intro-pending .landing-name .name-art { clip-path: inset(-30% 100% -30% 0); }
+.intro-play .landing-name .name-art { animation: write-in 1.4s cubic-bezier(0.45, 0.05, 0.35, 1) 1s both; }
+@keyframes write-in {
+  from { clip-path: inset(-30% 100% -30% 0); }
+  to   { clip-path: inset(-30% 0 -30% 0); }
+}
 .intro-pending .name-menu li { opacity: 0; }
 .intro-play .name-menu li { animation: rise 0.8s var(--ease) both; animation-delay: calc(2.1s + var(--i) * 0.1s); }
 @keyframes ink-in {
@@ -861,7 +917,74 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 
 /* The project names are carved out of the ink by the shader, so the text on
    top is made see-through (it stays for clicking, keyboard focus and screen readers). */
-.ink-labels .labels a { color: transparent; }
+.wordless-orbs .labels a { color: transparent; } /* (the names are there for screen readers, not eyes) */
+
+/* the name under the orb you're reaching for: it rises in a little as the orb swells, and follows
+   the orb as it drifts (it lives in the orb's own label, which script.js moves every frame) */
+/* the layer the names live in: on top of the whole page (and the orbs, z-index 50), so they can
+   blend with the ink canvas underneath. script.js places each name under its orb. */
+.orb-captions { position: fixed; inset: 0; z-index: 51; pointer-events: none; }
+.orb-caption {
+  position: absolute;
+  /* (left and top are set by script.js: just below the orb, leaving room for its swell) */
+  /* a pill of page colour behind it, so it stays readable where the orbs float over your text
+     on the reading pages (the home page inverts it instead: see below) */
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: var(--bg);
+  font-family: var(--font-ui);
+  font-size: var(--caps);
+  font-weight: 500;        /* (600 read as bold at this size, especially light-on-dark) */
+  letter-spacing: 0.08em;  /* half the usual capitals spacing, so the name holds together under its orb */
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--fg);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -4px);
+  transition: opacity 0.25s ease, transform 0.35s var(--ease);
+}
+.wordless-orbs .orb-caption.is-on { opacity: 1; transform: translate(-50%, 0); }
+/* home page: no pill. The names are white, and the layer subtracts colours ("difference"): white
+   minus a white page is black, white minus black ink is white. So the letters show dark on the
+   page and flip to light exactly where a drop of ink passes under them. (In dark mode the same
+   sum gives light letters on the dark page and dark ones over the light ink.) */
+.landing .orb-captions { mix-blend-mode: difference; }
+.landing .orb-caption { background: none; color: #fff; }
+
+/* ---------- Text the ink can pass under: it inverts ----------
+   Wherever a drop of ink can cross some text (a dragged or thrown orb, the orbs gathering home, a
+   drip), the text sits above the ink and inverts where they overlap, like the project names do.
+   The trick is the same: "difference" blending subtracts colors, so each of these swaps its text
+   colors for the --x- versions, which subtract from the page back to the usual colors and come
+   out light over dark ink (dark over light ink in dark mode). z-index 51 lifts each above the ink.
+   The text in your reading pages stays as it is: the orbs keep clear of it, and photos would
+   turn into negatives. */
+.landing-banner,
+.name-row.on-page,
+.landing .now,
+.landing .hint-rail,
+.landing .detail-card,
+.site-footer {
+  --fg: var(--x-fg);
+  --muted: var(--x-muted);
+  mix-blend-mode: difference;
+  z-index: 51;
+}
+.name-row.on-page,
+.site-footer { position: relative; }
+.landing-banner,
+.name-row.on-page,
+.landing .detail-card { color: var(--fg); } /* (these used the page's text color, inherited) */
+/* home page: the card under a picked project loses its page-colored box (it inverts instead),
+   and keeps the same colors when it opens out over the ink, where they come out light anyway */
+.landing .detail-card { background: none; --on-ink: var(--x-fg); }
+/* For the card to reach the ink it can't be shut inside the orb's own layer, so on the home page
+   that layer is opened up: its other parts each sit just above the ink themselves (the orb's
+   button on top, as before), and the card goes above them. */
+.orb-wrap.is-inline[data-pos] { z-index: auto; }
+.orb-wrap.is-inline > :not(.orb-detail) { z-index: 50; }
+.orb-wrap.is-inline > .orb { z-index: 52; }
 
 /* ---------- Load-in ---------- */
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -871,7 +994,6 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .block:nth-child(4) { animation-delay: 0.3s; }
 
 @media (max-width: 520px) {
-  .gallery { column-gap: 1rem; }
   .shot { margin-bottom: 1.25rem; }
   main { padding-top: 5rem; }
 }
@@ -926,6 +1048,5 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   66%      { border-radius: 57% 43% 47% 53% / 44% 53% 47% 56%; }
 }
 
-/* ---------- Text morph (your name, the hint): see TextMorph in script.js ---------- */
-.name-morph { position: relative; display: inline-block; white-space: nowrap; }
+/* ---------- Text morph (the hint): see TextMorph in script.js ---------- */
 .tm-canvas { position: absolute; pointer-events: none; }

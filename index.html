@@ -8,16 +8,18 @@
 <link rel="icon" href="favicon.ico?v=2" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="style.css?v=20261263">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<link rel="stylesheet" href="style.css?v=20261295">
 <script>try{localStorage.removeItem("theme");sessionStorage.removeItem("theme")}catch(e){}if(matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 <script>try{if(/[?&]intro\b/.test(location.search)||(!sessionStorage.getItem("introSeen")&&!matchMedia("(prefers-reduced-motion: reduce)").matches))document.documentElement.classList.add("intro-pending")}catch(e){}</script>
 </head>
 <body class="landing">
 
 <header class="landing-banner">
-  <h1 class="landing-name"><a class="name-link" href="index.html">Michael Ottiger</a></h1>
-  <!-- who you are, in one line: what a visitor should know in the first two seconds -->
-  <p class="tagline">Designer &amp; developer</p>
+  <!-- just your name here, not a link: you're already home (every other page links it back here) -->
+  <h1 class="landing-name"><span class="name-link" role="img" aria-label="Michael Ottiger"><span class="name-art"></span></span></h1>
 </header>
 
 <main class="landing-main">
@@ -27,6 +29,6 @@
 
 <p class="now" data-now></p>
 
-<script src="script.js?v=20261263"></script>
+<script src="script.js?v=20261295"></script>
 </body>
 </html>

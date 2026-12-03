@@ -155,8 +155,6 @@ uniform float uK;                // how far apart shapes can be and still melt t
 uniform float uRingK;            // the same for the dream beads (tighter, see RING_K)
 uniform float uSplit;            // shapes from this index on (the intro drop) melt only with each other
 uniform float uHarm;             // smooth, convex shape change (0 = off)
-uniform sampler2D uText;         // the project names, drawn into a texture (6 tiles)
-uniform float uTA[6];            // how visible each cell's name is (0..1); slot 0 unused
 uniform vec3 uInk;
 uniform vec4 uDef[6];            // per-orb jelly: stretch direction (x, y) and amount (z; below 0 squeezes instead); slot 0 = the main orb
 uniform vec4 uBox;               // a rounded rectangle: center x, y, half width, half height (px); half width 0 = none
@@ -197,7 +195,6 @@ void main() {
   float sumBig = 0.0;
   float sumSmall = 0.0;
   float sumRing = 0.0; // the dream beads blend on their own, tighter (see RING_K)
-  float textCov = 0.0; // how much of this pixel is a letter carved out of a cell
   for (int i = 0; i < ${MAX_SHAPES}; i++) {
     vec4 s = uS[i];
     if (s.z <= 0.0) continue;
@@ -218,30 +215,6 @@ void main() {
       }
     }
     float d = inkDist(s, pp) * dscale;
-    // The page names are carved out of the cells themselves. The lookup moves and
-    // scales with the cell (so the name belongs to that pebble) but the letters
-    // are never bent, which keeps them readable.
-    if (i >= 1 && i <= 5 && uTA[i] > 0.0) {
-      vec2 qq = p - s.xy;
-      float unit = 1.0 / (s.z * 2.82);              // one CSS pixel, in tile coordinates
-      vec2 tuv = qq * unit + 0.5;                   // 0..1 across this cell's 96px tile (at base size)
-      if (tuv.x > 0.0 && tuv.x < 1.0 && tuv.y > 0.0 && tuv.y < 1.0) {
-        float idx = float(i - 1);
-        float col = mod(idx, 3.0);
-        float row = floor(idx / 3.0);
-        vec2 base = vec2(col, row);
-        // average four nearby samples (about a screen pixel apart): a cheap, smooth
-        // downscale that keeps thin strokes from breaking up
-        float o = 0.32 * unit;
-        float ta = 0.25 * (
-          texture2D(uText, (base + tuv + vec2( o,  o)) / vec2(3.0, 2.0)).a +
-          texture2D(uText, (base + tuv + vec2(-o,  o)) / vec2(3.0, 2.0)).a +
-          texture2D(uText, (base + tuv + vec2( o, -o)) / vec2(3.0, 2.0)).a +
-          texture2D(uText, (base + tuv + vec2(-o, -o)) / vec2(3.0, 2.0)).a);
-        ta = smoothstep(0.22, 0.78, ta);            // firm up the edges so letters look crisp
-        textCov = max(textCov, ta * uTA[i]);
-      }
-    }
     // A brand-new tiny shape would still add a little ink to its neighbours all at once (a jump),
     // so the drips (slots 6+) fade their pull in as they grow.
     float wgt = i >= 6 ? smoothstep(0.0, 5.0, s.z) : 1.0;
@@ -295,7 +268,7 @@ void main() {
 #else
   float aa = 0.7;
 #endif
-  float a = (1.0 - smoothstep(-aa, aa, field)) * (1.0 - clamp(textCov, 0.0, 1.0)); // anti-aliased edge, letters carved out
+  float a = 1.0 - smoothstep(-aa, aa, field); // anti-aliased edge
   gl_FragColor = vec4(uInk * a, a);             // premultiplied alpha
 }`;
 
@@ -305,7 +278,6 @@ class InkCanvas {
     this.w = 1;
     this.h = 1;
     this.res = 1; // drawing-buffer pixels per CSS pixel
-    this.ta = new Float32Array(6); // how visible each cell's name is
     this.def = new Float32Array(24); // jelly per orb slot: stretch direction x, y, amount, unused
     this.ringK = INK.k;
     this.neck = new Float32Array(20); // gum strand per project orb: waist radius, root radius, strength, how far apart
@@ -354,33 +326,13 @@ class InkCanvas {
     const U = (name) => gl.getUniformLocation(prog, name);
     this.u = {
       res: U("uRes"), s: U("uS"), time: U("uTime"),
-      k: U("uK"), split: U("uSplit"), harm: U("uHarm"), ink: U("uInk"), text: U("uText"), ta: U("uTA"), box: U("uBox"), boxP: U("uBoxP"), def: U("uDef"), neck: U("uNeck"), ringK: U("uRingK"),
+      k: U("uK"), split: U("uSplit"), harm: U("uHarm"), ink: U("uInk"), box: U("uBox"), boxP: U("uBoxP"), def: U("uDef"), neck: U("uNeck"), ringK: U("uRingK"),
     };
     gl.uniform1f(this.u.k, INK.k);
     gl.uniform1f(this.u.split, I_DROP);
     gl.uniform1f(this.u.harm, INK.harm);
-    // a 1x1 empty texture to start with; setLabels() swaps in the real one
-    this.tex = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.uniform1i(this.u.text, 0);
     gl.uniform3fv(this.u.ink, INK_RGB);
     gl.clearColor(0, 0, 0, 0);
-  }
-
-  // upload the canvas holding the project names (see drawLabelAtlas)
-  setLabels(source) {
-    const gl = this.gl;
-    if (!gl) return;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
   }
 
   setInk(rgb) {
@@ -411,7 +363,6 @@ class InkCanvas {
     if (gl) {
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform4fv(this.u.s, data);
-      gl.uniform1fv(this.u.ta, this.ta);
       gl.uniform4fv(this.u.def, this.def);
       gl.uniform4fv(this.u.neck, this.neck);
       gl.uniform1f(this.u.ringK, this.ringK);
@@ -540,16 +491,30 @@ function tmDistance(alpha, w, h) {
 
 class TextMorph {
   // textEl: the element holding the text. host: a positioned element that doesn't move when the
-  // text changes (the canvas goes in here). opts: { dur (s), blur, wobble }
+  // text changes (the canvas goes in here). opts: { dur (s), blur, wobble, arts }
+  // arts: { "some text": { text, node, img } }: drawings that stand in for pieces of text (your
+  // handwritten words). Each is shown instead of its text, and melts like a word would.
   constructor(textEl, host, opts = {}) {
     this.el = textEl;
     this.host = host;
     this.dur = opts.dur || 0.9;
     this.blur = opts.blur || MORPH_BLUR;
     this.wobble = opts.wobble != null ? opts.wobble : MORPH_WOBBLE;
-    this.cur = textEl.textContent.trim();
+    this.arts = opts.arts || {};
+    const shown = this.shownArt();
+    this.cur = shown ? shown.text : textEl.textContent.trim();
     this.m = null; // the morph in progress: { from, to, f, dir }
     this.pending = null;
+  }
+
+  // the drawing on show right now, if it's one
+  shownArt() { return Object.values(this.arts).find((a) => this.el.contains(a.node)) || null; }
+
+  // put a piece of text in the element (or its drawing, if it has one)
+  show(text) {
+    const a = this.arts[text];
+    if (a) this.el.replaceChildren(a.node);
+    else this.el.textContent = text;
   }
 
   // change the text right away, no animation
@@ -557,7 +522,7 @@ class TextMorph {
     this.pending = null;
     if (this.m) this.finish(true);
     if (text === this.cur) return;
-    this.el.textContent = text;
+    this.show(text);
     this.cur = text;
   }
 
@@ -574,7 +539,7 @@ class TextMorph {
     if (!this.start(text)) this.set(text); // (no WebGL: just swap)
   }
 
-  // how much the host is scaled on screen right now (e.g. the name's 10% hover growth), read from
+  // how much the host is scaled on screen right now (e.g. the name's 5% hover growth), read from
   // the transforms around it, so measurements can be turned back into its own unscaled pixels
   scale() {
     let sc = 1;
@@ -590,6 +555,13 @@ class TextMorph {
     const out = [];
     const hr = this.host.getBoundingClientRect();
     const sc = 1 / this.scale(); // undo a hover scale
+    const art = this.shownArt();
+    if (art) {
+      // a drawing is one box, drawn as a picture rather than letter by letter
+      const r = art.node.getBoundingClientRect();
+      const size = parseFloat(getComputedStyle(this.el).fontSize);
+      return [{ art, x: (r.left - hr.left) * sc, y: (r.top - hr.top) * sc, w: r.width * sc, h: r.height * sc, size }];
+    }
     const range = document.createRange();
     const walk = document.createTreeWalker(this.el, NodeFilter.SHOW_TEXT);
     let node;
@@ -614,11 +586,15 @@ class TextMorph {
 
   start(text) {
     if (!this.gl && !this.initGL()) return false;
+    for (const t of [this.cur, text]) {
+      const a = this.arts[t];
+      if (a && !(a.img.complete && a.img.naturalWidth)) return false; // (a drawing isn't loaded yet: just swap)
+    }
     // measure both texts where they'll really sit (swapping the text in and back out happens
     // before the browser paints, so nothing flickers)
     const A = this.boxes();
     const old = [...this.el.childNodes];
-    this.el.textContent = text;
+    this.show(text);
     const B = this.boxes();
     this.el.replaceChildren(...old);
     if (!A.length && !B.length) return false;
@@ -644,6 +620,7 @@ class TextMorph {
       sx.fillStyle = "#fff";
       sx.textBaseline = "alphabetic";
       for (const b of boxes) {
+        if (b.art) { sx.drawImage(b.art.img, b.x, b.y, b.w, b.h); continue; }
         sx.font = b.font;
         const m = sx.measureText(b.ch);
         const asc = m.fontBoundingBoxAscent, desc = m.fontBoundingBoxDescent;
@@ -731,7 +708,7 @@ class TextMorph {
     m.f = landed === m.to ? 1 : 0;
     this.draw();
     this.m = null;
-    if (landed !== m.from) this.el.textContent = landed;
+    if (landed !== m.from) this.show(landed);
     this.cur = landed;
     this.el.style.transition = "color 0s"; // (appear at once, underneath the canvas)
     this.el.style.color = "";
@@ -809,58 +786,6 @@ function makeCanvas(className) {
   return c;
 }
 
-// Draw the project names into one canvas, as six 96px tiles (3 across, 2 down),
-// so the shader can carve each name out of its cell. Text is drawn at 3x for
-// sharpness. Long names split onto two lines.
-function drawLabelAtlas(texts) {
-  const SC = 4; // draw the text at 4x so there's plenty of detail to sample from
-  const TILE = 96 * SC;
-  const cv = document.createElement("canvas");
-  cv.width = TILE * 3;
-  cv.height = TILE * 2;
-  const c = cv.getContext("2d");
-  const size = 9.4 * SC;
-  const track = 0.08 * size; // letter spacing: quiet, spaced capitals
-  c.font = `600 ${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
-  c.fillStyle = "#fff";
-  c.textBaseline = "middle";
-  const widthOf = (str) => [...str].reduce((w, ch) => w + c.measureText(ch).width + track, -track);
-  const maxW = 50 * SC;
-  texts.slice(0, 5).forEach((raw, i) => {
-    const text = raw.toUpperCase();
-    let lines = [text];
-    if (widthOf(text) > maxW && text.includes(" ")) {
-      const words = text.split(" ");
-      let best = null;
-      for (let k = 1; k < words.length; k++) {
-        const a = words.slice(0, k).join(" ");
-        const b = words.slice(k).join(" ");
-        const m = Math.max(widthOf(a), widthOf(b));
-        if (!best || m < best.m) best = { a, b, m };
-      }
-      lines = [best.a, best.b];
-    }
-    const cx = (i % 3) * TILE + TILE / 2;
-    const cy = Math.floor(i / 3) * TILE + TILE / 2;
-    const lineH = size * 1.25;
-    // a single long word can't wrap, so shrink the whole label just enough to fit the orb
-    const fit = Math.min(1, maxW / Math.max(...lines.map(widthOf)));
-    c.save();
-    c.translate(cx, cy);
-    c.scale(fit, fit);
-    lines.forEach((ln, j) => {
-      let x = -widthOf(ln) / 2;
-      const y = (j - (lines.length - 1) / 2) * lineH;
-      for (const ch of ln) {
-        c.fillText(ch, x, y);
-        x += c.measureText(ch).width + track;
-      }
-    });
-    c.restore();
-  });
-  return cv;
-}
-
 // write one shape into a data array
 function setShape(data, i, x, y, r, seed) {
   data[i * 4] = x;
@@ -919,9 +844,8 @@ const here = location.pathname.split("/").pop() || "index.html";
 // Edit MENU to change the links.
 // =====================================================================
 const MENU = [
-  { label: "projects", href: "projects.html" }, // (the orb is the playful way in; this is the sure one)
   { label: "about", href: "about.html" },
-  { label: "photos", href: "photography.html" },
+  { label: "projects", href: "projects.html" }, // (the orb is the playful way in; this is the sure one)
   { label: "contact", href: "contact.html" },
 ];
 
@@ -936,14 +860,7 @@ const MENU = [
   row.className = "name-row " + (onLanding ? "on-landing" : "on-page");
   if (onLanding) nameEl.parentNode.insertBefore(row, nameEl);
   else document.body.insertBefore(row, document.body.firstChild);
-  // the line under your name (home page) stays with your name, even when the links wrap below it
-  const tagline = onLanding && nameEl.parentNode.querySelector(".tagline");
-  if (tagline) {
-    const block = document.createElement("div");
-    block.className = "name-block";
-    block.append(nameEl, tagline);
-    row.appendChild(block);
-  } else row.appendChild(nameEl);
+  row.appendChild(nameEl);
 
   const nav = document.createElement("nav");
   nav.className = "name-menu";
@@ -983,15 +900,30 @@ orb.setAttribute("aria-controls", "orb-menu");
 const labels = document.createElement("ul");
 labels.className = "menu-box labels";
 labels.id = "orb-menu";
+// Each project's name, shown under its orb while you reach for it (see APPROACH). The names live
+// in a layer of their own on top of the whole page, not inside the orbs' box: an element can only
+// blend with what's underneath it in its own layer, and the ink is drawn on a canvas outside the
+// orbs' box. Up here, on the home page, the letters invert wherever ink passes under them
+// (see .orb-captions in style.css). placeCaptions() keeps each one under its orb.
+const capLayer = document.createElement("div");
+capLayer.className = "orb-captions";
+capLayer.setAttribute("aria-hidden", "true"); // (the links already say the names to screen readers)
+const captions = [];
 PROJECTS.forEach((p, i) => {
   const li = document.createElement("li");
   li.style.setProperty("--i", i);
   const a = document.createElement("a");
   a.href = p.href;
   a.textContent = p.name;
+  const cap = document.createElement("span");
+  cap.className = "orb-caption";
+  cap.textContent = p.name;
+  captions.push(cap);
+  capLayer.appendChild(cap);
   li.appendChild(a);
   labels.appendChild(li);
 });
+document.body.appendChild(capLayer);
 
 // The details panel: a hint while the orbs are out, the project's details once
 // one has been dropped into the main orb. It lives inside the wrap so it always
@@ -999,7 +931,7 @@ PROJECTS.forEach((p, i) => {
 const detail = document.createElement("div");
 detail.className = "orb-detail";
 detail.innerHTML =
-  '<p class="orb-hint" aria-live="polite">' + (matchMedia("(pointer: coarse)").matches ? "tap or drag a project to the center for details" : "drag a project to the center for details") + "</p>" +
+  '<p class="orb-hint" aria-live="polite">' + (matchMedia("(pointer: coarse)").matches ? "tap a blob to learn more about the project" : "click a blob to learn more about the project") + "</p>" +
   '<div class="detail-card" role="region" aria-label="Project details" aria-live="polite">' +
   '<h2 class="d-title"></h2><p class="d-meta"></p><p class="d-sum"></p>' +
   '<a class="d-link"><span>view project</span> <span class="arrow">&rarr;</span></a></div>';
@@ -1013,14 +945,13 @@ const dLink = detail.querySelector(".d-link");
 // how to start, then while you drag, then when you're close enough to let go.
 const COARSE = matchMedia("(pointer: coarse)").matches;
 const HINTS = {
-  idle: COARSE ? "tap or drag a project to the center for details" : "drag a project to the center for details",
+  idle: COARSE ? "tap a blob to learn more about the project" : "click a blob to learn more about the project",
   carry: "bring it to the center",
   near: "let go",
 };
 const hintEl = detail.querySelector(".orb-hint");
 const hintMorph = new TextMorph(hintEl, detail, { dur: 0.6, blur: 0.2 }); // (tiny text needs a little more melt to read as goo)
 let hintScope = wrap; // the element whose hint-on / hint-wait classes show the hint (the bottom rail on the home page)
-let nameMorph = null; // your name in the header (set up with the intro, further down)
 
 // The expanded project panel: the ink rectangle itself is drawn by the shader; this
 // invisible box just catches the click that shrinks it back into the orb.
@@ -1086,15 +1017,11 @@ const fieldCanvas = makeCanvas("ink-field");
 document.body.appendChild(fieldCanvas);
 const field = new InkCanvas(fieldCanvas);
 const fieldData = new Float32Array(MAX_SHAPES * 4);
-// The page names are carved out of the cells inside the shader. (If WebGL isn't
-// available, the plain text on top stays visible instead.)
-if (field.gl) {
-  root.classList.add("ink-labels");
-  field.setLabels(drawLabelAtlas(PROJECTS.map((p) => p.name)));
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(() => field.setLabels(drawLabelAtlas(PROJECTS.map((p) => p.name))));
-  }
-}
+// The project orbs are wordless ink: a project's name appears (under the orbs and in the header)
+// as you reach for its orb (see APPROACH). The names stay on the page as invisible text over each
+// orb, for screen readers and keyboards. (If WebGL isn't available the orbs are plain circles,
+// so the names show on them instead.)
+if (field.gl) root.classList.add("wordless-orbs");
 let W = 1;
 let H = 1;
 let resScale = 0;   // the drawing-buffer scale in use right now (0 = not chosen yet)
@@ -1277,7 +1204,6 @@ function setOpen(open) {
   // far enough from the main orb for the gum strand to stretch and snap.
   if (open) scatterHomes();
   startCells(open);
-  syncHeader();
   syncHint();
   wake();
 }
@@ -1331,6 +1257,73 @@ const STILL_SPEED = 30;   // px/s: anything faster than the drift counts as movi
 const stillSince = PROJECTS.map(() => 0); // real seconds when each orb last moved
 let orbHovered = false;
 let hoveredCell = -1;
+
+// =====================================================================
+// APPROACH: the project orbs have no words on them. Reach toward one (with the mouse, a finger
+// pressing it, or the keyboard) and it swells a little, its name appears just under it, and your
+// name in the header melts into it. Move away and it all settles back.
+// =====================================================================
+const APPROACH_NEAR = 42;    // px from an orb's center where it counts as fully reached (its own edge)
+const APPROACH_FAR = 110;    // px from its center where it first notices the pointer
+const APPROACH_SWELL = 0.12; // how much a reached orb grows (0.12 = 12%)
+const approach = PROJECTS.map(() => 0); // how near each orb is being reached for, 0..1
+let pointer = null;   // the mouse on screen (null when it's off the page, and on touch screens)
+let focusCell = -1;   // the orb a keyboard user has tabbed to
+let reached = -1;     // the orb whose name is showing, or -1
+let reachWant = -1;   // (a change has to hold for a moment, so sweeping past orbs doesn't flicker)
+let reachSince = 0;
+
+addEventListener("pointermove", (e) => {
+  pointer = e.pointerType === "touch" ? null : { x: e.clientX, y: e.clientY };
+}, { passive: true });
+document.documentElement.addEventListener("pointerleave", () => { pointer = null; });
+
+const approachScale = (i) => 1 + APPROACH_SWELL * approach[i];
+
+// once a frame: how near the pointer (or keyboard focus, or a pressing finger) is to each orb
+function measureApproach(now) {
+  approach.fill(0);
+  if ((isOpen() && docked < 0) || carOn) {
+    // (in the carousel only the two side orbs can be reached for)
+    const off = (i) => carOn && !labelItems[i].classList.contains("is-side");
+    if (pointer) {
+      const a = labels.getBoundingClientRect(); // (a zero-size box at the main orb's center)
+      PROJECTS.forEach((p, i) => {
+        if (cellAnim[i].p < 0.9 || off(i)) return; // still on its way out
+        const d = Math.hypot(pointer.x - (a.left + cur[i].x), pointer.y - (a.top + cur[i].y));
+        approach[i] = 1 - smoothstep(APPROACH_NEAR, APPROACH_FAR, d);
+      });
+    }
+    if (hoveredCell >= 0 && !off(hoveredCell)) approach[hoveredCell] = 1;
+    if (focusCell >= 0 && !off(focusCell)) approach[focusCell] = 1;
+    if (carry) approach[carry.i] = 1;
+  }
+  // the name shows for the nearest orb that's properly being reached for...
+  let want = -1;
+  approach.forEach((v, i) => { if (v > 0.4 && (want < 0 || v > approach[want])) want = i; });
+  // ...and stays while you're still near it, unless another one is clearly nearer
+  if (reached >= 0 && approach[reached] > 0.15 && (want < 0 || approach[want] < approach[reached] + 0.15)) want = reached;
+  if (want === reached) { reachWant = want; return; }
+  if (want !== reachWant) { reachWant = want; reachSince = now; }
+  if (now - reachSince >= (want >= 0 ? 90 : 200)) {
+    reached = want;
+    placeCaptions();
+    captions.forEach((c, i) => c.classList.toggle("is-on", i === reached)); // (shows its caption)
+    capUntil = now + 400; // (keep placing them while the old one fades out)
+  }
+}
+
+// Put each project's name just under its orb (the names are in their own layer: see capLayer).
+// Done every frame while one is showing or fading, since the orbs drift.
+let capUntil = 0;
+function placeCaptions() {
+  captions.forEach((c, i) => {
+    const r = labelItems[i].getBoundingClientRect();
+    const half = c.offsetWidth / 2 + 8; // (kept on screen: a long name under an orb near the edge)
+    c.style.left = Math.min(Math.max(r.left + r.width / 2, half), innerWidth - half).toFixed(1) + "px";
+    c.style.top = (r.top + r.height / 2 + drawnR[i] + 10).toFixed(1) + "px"; // (just under the ink, whatever its size)
+  });
+}
 let lastFrame = performance.now();
 let lastDraw = 0;
 let lastStep = performance.now();
@@ -1344,15 +1337,17 @@ const wake = () => { busy = true; }; // go back to full frame rate (idle draws a
 const GATHER_SPEED = 0.8;
 
 function startCells(open) {
-  const now = performance.now();
-  cellAnim.forEach((c, i) => {
-    c.from = c.p;
-    c.to = open ? 1 : 0;
-    c.opening = open;
-    c.start = now + (reduceMotion ? 0 : open ? 0 : ((N - 1 - i) * 45) / GATHER_SPEED);
-    c.dur = reduceMotion ? 1 : open ? 1600 : 520 / GATHER_SPEED;
-    c.snapAt = 0; // when this orb's gum strand snapped (0 = not yet)
-  });
+  cellAnim.forEach((c, i) => animCell(i, open, open ? 0 : ((N - 1 - i) * 45) / GATHER_SPEED));
+}
+// one orb's trip out of the main orb (open) or back into it, starting after `delay` ms
+function animCell(i, open, delay, dur) {
+  const c = cellAnim[i];
+  c.from = c.p;
+  c.to = open ? 1 : 0;
+  c.opening = open;
+  c.start = performance.now() + (reduceMotion ? 0 : delay || 0);
+  c.dur = reduceMotion ? 1 : dur || (open ? 1600 : 520 / GATHER_SPEED);
+  c.snapAt = 0; // when this orb's gum strand snapped (0 = not yet)
 }
 
 // =====================================================================
@@ -1367,7 +1362,125 @@ const DOCK_RADIUS = 72; // let go this close to the main orb's center and it doc
 const held = PROJECTS.map(() => ({ x: 0, y: 0, tx: 0, ty: 0, w: 0, tw: 0, dock: 0, tdock: 0 }));
 let carry = null;   // the orb being dragged right now: { i, id, sx, sy, moved }
 let docked = -1;    // index of the docked project, or -1
+let informed = false; // the docked project's details are showing (only once the orbs have gathered)
 let nearDock = false;
+
+// CAROUSEL (home page): once a project is docked and its details are showing, its neighbours in
+// the list bud out of the main orb to its left and right, smaller, like the cards either side of a
+// carousel. Tap one, swipe, or press the arrow keys and the row turns: that one melts into the
+// middle, and the one you were looking at comes back out on the other side.
+//  car[i].o = where orb i sits in the row: 0 = the middle (docked), -1 / +1 = left / right of it,
+//             ±2 = waiting, hidden, just past the ends (only with 4+ projects)
+//  car[i].x = its x right now, car[i].s = how much of it shows (0..1),
+//  car[i].exit = ±1 while it slides off that end, before it comes round to the other end
+const CAR_SCALE = 0.6;              // the side orbs' size, as a share of a floating orb
+const carousel = inline && N > 1 && !!field.gl; // (the floating orb on the reading pages sits in a corner: no room)
+let carOn = false;                  // the side orbs are out
+const car = PROJECTS.map(() => ({ o: 0, x: 0, s: 0, exit: 0 }));
+const carS = PROJECTS.map(() => 1);          // each orb's size factor (1, or smaller in the carousel)
+const drawnR = PROJECTS.map(() => CELL / 2); // each orb's radius at rest right now (to hang its name under)
+// how far the side orbs sit from the middle: wide on a big screen, closer on a phone
+const carGap = () => Math.min(190, W / 2 - (CELL * CAR_SCALE) / 2 - 34);
+// where orb i sits in the row around the docked one, counting round the list both ways
+function carOffset(i) {
+  let o = (((i - docked) % N) + N) % N;
+  if (o > N / 2) o -= N;
+  return o;
+}
+// only the two orbs either side are clickable (the docked one is inside the main orb)
+function syncCarLabels() {
+  labelItems.forEach((li, i) => li.classList.toggle("is-side", carOn && i !== docked && Math.abs(car[i].o) === 1));
+  const f = document.activeElement;
+  if (f && labels.contains(f) && !f.closest("li.is-side")) orb.focus({ preventScroll: true });
+}
+// the neighbours bud out to the sides (with the same gum strand as when the orbs spread out)
+function carouselOut(delay) {
+  if (!carousel || docked < 0 || carOn) return;
+  carOn = true;
+  wrap.classList.add("is-carousel");
+  const g = carGap();
+  PROJECTS.forEach((_, i) => {
+    if (i === docked) return;
+    const k = car[i];
+    k.o = carOffset(i);
+    k.exit = 0;
+    const a = Math.min(2, Math.abs(k.o));
+    k.x = Math.sign(k.o) * a * g;
+    k.s = a === 1 ? 1 : 0;
+    carS[i] = CAR_SCALE * k.s;
+    spot[i].x = home[i].x = k.x;
+    spot[i].y = home[i].y = 0;
+    flying[i] = false;
+    if (a === 1) animCell(i, true, delay + (k.o > 0 ? 90 : 0), 1100);
+    else Object.assign(cellAnim[i], { p: 1, from: 1, to: 1, start: 0, dur: 1, opening: false }); // (waits, unseen)
+  });
+  syncCarLabels();
+  wake();
+}
+// ...and fold back into the main orb (when the panel opens)
+function carouselIn() {
+  if (!carOn) return;
+  carOn = false;
+  wrap.classList.remove("is-carousel");
+  PROJECTS.forEach((_, i) => { if (i !== docked) animCell(i, false, 0); });
+  syncCarLabels();
+  wake();
+}
+// turn the row one step: dir = +1 brings in the one on the right, -1 the one on the left
+function rotate(dir) {
+  if (!carOn || docked < 0 || ex.on) return;
+  const was = docked;
+  const next = (((docked + dir) % N) + N) % N;
+  if (next === was) return;
+  haptic("tap");
+  // the new one melts into the middle, from wherever it is right now
+  const h = held[next];
+  h.x = cur[next].x;
+  h.y = cur[next].y;
+  h.w = h.tw = 1;
+  h.tx = h.ty = 0;
+  h.tdock = 1;
+  animCell(next, false, 0);
+  docked = next;
+  car[next].o = 0;
+  car[next].exit = 0;
+  // the one you were looking at lets go of the main orb and buds out on the other side
+  const hw = held[was];
+  hw.tw = 0;
+  hw.tdock = 0;
+  const g = carGap();
+  PROJECTS.forEach((_, i) => {
+    if (i === next) return;
+    const k = car[i];
+    const o = carOffset(i);
+    if (i === was) {
+      Object.assign(k, { o, exit: 0, x: o * g, s: 1 });
+      carS[i] = CAR_SCALE;
+      spot[i].x = k.x;
+      spot[i].y = 0;
+      animCell(i, true, 60, 1100);
+      return;
+    }
+    // the rest slide one place along; one that runs off an end comes round to the other end
+    const along = k.o - dir;
+    if (o !== along) k.exit = Math.sign(along);
+    k.o = o;
+  });
+  // the details swap over once it's melted in (the frame loop shows them again: see informed)
+  informed = false;
+  wrap.classList.remove("is-informed");
+  reached = reachWant = -1;
+  capUntil = 0;
+  captions.forEach((c) => c.classList.remove("is-on"));
+  orb.setAttribute("aria-label", "Open " + PROJECTS[next].name);
+  syncCarLabels();
+  wake();
+}
+// bring orb i into the middle (a tap on a side orb)
+function goTo(i) {
+  const o = car[i].o;
+  if (o) rotate(Math.sign(o));
+}
 try { localStorage.removeItem("dock-hint-seen"); } catch (e) {} // an older version remembered this forever
 
 // VISUAL CUES that something happens in the middle. Until a project has been docked in this
@@ -1375,23 +1488,19 @@ try { localStorage.removeItem("dock-hint-seen"); } catch (e) {} // an older vers
 // the main orb (see the frame loop).
 let dockedThisVisit = false;
 
-// The header says where you are: the docked project's name, "projects" while the orbs are out
-// (that screen is the projects page), and your name otherwise.
-function syncHeader() {
-  if (!nameMorph) return;
-  nameMorph.to(docked >= 0 ? PROJECTS[docked].name : isOpen() ? "projects" : NAME_TEXT);
-}
 
 // Which hint fits right now (or none), and melt into it. The opening hint shows until a
 // project has been docked once this visit; the drag hints show during every drag.
+// (The name of the orb you're reaching for shows under the orb itself.)
 function syncHint() {
   let key = null;
   if (carry && carry.moved) key = nearDock ? "near" : "carry";
   else if (isOpen() && docked < 0 && !dockedThisVisit) key = "idle";
+  const text = HINTS[key];
   const was = hintScope.classList.contains("hint-on");
   if (key) {
-    if (was) hintMorph.to(HINTS[key]);
-    else hintMorph.set(HINTS[key]); // (it's invisible, so no need to melt)
+    if (was) hintMorph.to(text);
+    else hintMorph.set(text); // (it's invisible, so no need to melt)
   }
   hintScope.classList.toggle("hint-wait", !!key && key === "idle" && !was); // the first hint waits for the orbs to come out
   hintScope.classList.toggle("hint-on", !!key);
@@ -1407,8 +1516,29 @@ function dock(i, fromKeyboard) {
   h.tx = h.ty = 0;
   h.tdock = 1;
   docked = i;
+  // its name under it goes at once, and fades where it is rather than riding along into the middle
+  reached = reachWant = -1;
+  capUntil = 0; // (stop placing the names, so it stays put while it fades)
+  captions.forEach((c) => c.classList.remove("is-on"));
   nearDock = false;
 
+  fillCard(i);
+  wrap.classList.add("is-docked");
+  orb.setAttribute("aria-label", canExpand ? "Open " + PROJECTS[i].name : "Release " + PROJECTS[i].name + " and show all projects");
+
+  dockedThisVisit = true; // they've found it: no more hints or drips this visit
+  wrap.classList.add("hint-seen");
+  setOpen(false); // the other orbs fold back into the main one
+  syncHint();
+  // the labels are about to vanish, so a keyboard user's focus moves to the main orb
+  // (a finger or mouse needs no focus, and would just get a focus ring)
+  if (fromKeyboard) orb.focus({ preventScroll: true });
+}
+
+// put project i's details in the card and the panel
+let cardFor = -1;
+function fillCard(i) {
+  cardFor = i;
   const p = PROJECTS[i];
   dTitle.textContent = p.name;
   dMeta.textContent = p.meta;
@@ -1427,16 +1557,6 @@ function dock(i, fromKeyboard) {
   } else {
     panelMedia.textContent = "image or video of " + p.name;
   }
-  wrap.classList.add("is-docked");
-  orb.setAttribute("aria-label", canExpand ? "Open " + p.name : "Release " + p.name + " and show all projects");
-
-  dockedThisVisit = true; // they've found it: no more hints or drips this visit
-  wrap.classList.add("hint-seen");
-  setOpen(false); // the other orbs fold back into the main one
-  syncHint();
-  // the labels are about to vanish, so a keyboard user's focus moves to the main orb
-  // (a finger or mouse needs no focus, and would just get a focus ring)
-  if (fromKeyboard) orb.focus({ preventScroll: true });
 }
 
 function undock(reopen) {
@@ -1446,10 +1566,17 @@ function undock(reopen) {
   h.tw = 0;
   h.tdock = 0;
   docked = -1;
-  wrap.classList.remove("is-docked");
+  informed = false;
+  wrap.classList.remove("is-docked", "is-informed");
+  if (carOn) {
+    // the side orbs: they spread out with the rest, or fold away with them
+    carOn = false;
+    wrap.classList.remove("is-carousel");
+    syncCarLabels();
+    if (!reopen) startCells(false);
+  }
   orb.setAttribute("aria-label", inline ? "Projects" : "Projects. Drag to move.");
   if (reopen) setOpen(true);
-  syncHeader();
   syncHint();
   wake();
 }
@@ -1489,6 +1616,7 @@ function expand() {
   clearTimeout(ex.settle);
   ex.settle = setTimeout(() => wrap.classList.remove("is-settling"), 450);
   orb.setAttribute("aria-label", "Close " + PROJECTS[docked].name);
+  carouselIn(); // the side orbs fold away while it opens
   fitMedia();
   slideCard(before);
   syncHint();
@@ -1508,6 +1636,7 @@ function collapse(skipSlide) {
   wrap.classList.remove("is-expanded");
   if (docked >= 0) orb.setAttribute("aria-label", "Open " + PROJECTS[docked].name);
   if (!skipSlide) slideCard(before);
+  if (docked >= 0 && !skipSlide) carouselOut(350); // ...and come back out once it has folded
   syncHint();
   wake();
 }
@@ -1525,6 +1654,7 @@ dCard.addEventListener("click", (e) => {
 
 // Press an orb: a small move is a drag (it follows the finger), no move is a tap.
 labels.addEventListener("pointerdown", (e) => {
+  if (carOn) return; // in the carousel a press on a side orb is a tap or a swipe (see SWIPES)
   const a = e.target instanceof Element && e.target.closest("a");
   if (!a || (e.pointerType === "mouse" && e.button !== 0)) return;
   carry = { i: [...labels.children].indexOf(a.parentNode), id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
@@ -1782,7 +1912,10 @@ labels.addEventListener("click", (e) => {
   const a = e.target instanceof Element && e.target.closest("a");
   if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
-  if (e.detail === 0) dock([...labels.children].indexOf(a.parentNode), true);
+  if (e.detail !== 0) return;
+  const i = [...labels.children].indexOf(a.parentNode);
+  if (carOn) goTo(i);
+  else dock(i, true);
 });
 
 // =====================================================================
@@ -1797,9 +1930,9 @@ try { seenIntro = !!sessionStorage.getItem("introSeen"); } catch (e) {}
 const playIntro = inline && here === "index.html" && !reduceMotion && (forceIntro || !seenIntro); // (the home page only)
 const intro = { on: false, t0: 0 };
 
-if (nameEl) {
+if (nameEl && !nameEl.querySelector(".name-art")) {
   // split the name into letters so each can bleed in on its own
-  // (the letters live inside the name link)
+  // (the letters live inside the name link). Your handwritten name writes itself in instead (style.css).
   const nameTarget = nameEl.querySelector(".name-link") || nameEl;
   const text = nameTarget.textContent.trim();
   nameTarget.setAttribute("aria-label", text);
@@ -1826,21 +1959,6 @@ if (playIntro) {
   root.classList.remove("intro-pending");
 }
 
-// Your name in the header melts into the name of whichever project is docked, and back.
-// (The intro's letters move inside; the link's aria-label keeps reading your name.)
-const nameLink = (nameEl && nameEl.querySelector(".name-link")) || document.querySelector(".masthead");
-const NAME_TEXT = nameLink ? nameLink.getAttribute("aria-label") || nameLink.textContent.trim() : "";
-if (nameLink) {
-  const host = document.createElement("span");
-  host.className = "name-morph";
-  host.setAttribute("aria-hidden", "true");
-  const txt = document.createElement("span");
-  txt.className = "name-text";
-  while (nameLink.firstChild) txt.appendChild(nameLink.firstChild);
-  host.appendChild(txt);
-  nameLink.appendChild(host);
-  nameMorph = new TextMorph(txt, host, { dur: 0.9 });
-}
 
 
 // =====================================================================
@@ -2113,6 +2231,7 @@ function frame(now) {
   // --- cells: travel between the orb's center and their spot on the ring.
   //     The shader blends them with the orb, so a neck of ink stretches between
   //     them and pinches off as they leave (and re-joins as they return). ---
+  measureApproach(performance.now()); // (how near you are to each orb: see APPROACH)
   // --- floating: drift around home, keep apart, keep on screen ---
   const isHeld = (i) => carry && carry.moved && carry.i === i;
   // where an orb's center may go: on screen, below the header and above the bottom edge
@@ -2122,9 +2241,31 @@ function frame(now) {
   if (loY > hiY) loY = hiY = (loY + hiY) / 2;
   const tv = carry && carry.moved ? throwVelocity(carry) : { x: 0, y: 0 };
   let dockNow = -1;
+  let carMoving = false;
+  const carG = carGap();
   for (let i = 0; i < N; i++) {
     const s = spot[i];
     if (isHeld(i)) { s.x = held[i].x; s.y = held[i].y; continue; }
+    if (carOn && i !== docked) {
+      // in the carousel: glide to its place in the row (or off an end and round to the other)
+      const k = car[i];
+      let o = k.o;
+      if (k.exit) {
+        if (k.s < 0.04) { k.x = -k.exit * 2 * carG; k.exit = 0; } // gone: it comes round from the far end
+        else o = k.exit * 2;
+      }
+      const a = Math.min(2, Math.abs(o));
+      const tx = Math.sign(o) * a * carG;
+      const ts = a === 1 ? 1 : 0;
+      k.x += (tx - k.x) * smooth(7);
+      k.s += (ts - k.s) * smooth(k.exit ? 12 : 8);
+      if (Math.abs(tx - k.x) > 0.3 || Math.abs(ts - k.s) > 0.004) carMoving = true;
+      // still a drop of ink: it bobs a little where it sits
+      const d = DRIFT[i];
+      s.x = home[i].x = k.x + 0.35 * d.ax * Math.sin(t * d.a1 + d.ph);
+      s.y = home[i].y = 0.35 * d.ay * Math.sin(t * d.b1 + d.ph * 1.3);
+      continue;
+    }
     if (flying[i]) {
       // in flight: coast, lose speed to friction, bounce off the edges
       const v = vel[i];
@@ -2155,7 +2296,7 @@ function frame(now) {
   }
   // Separation (two passes so three orbs in a huddle all settle): orbs can touch and melt together
   // like ink but not sit on top of each other, and they keep off the main orb.
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 2 && !carOn; pass++) { // (the carousel keeps its own spacing)
     for (let i = 0; i < N; i++) {
       for (let j = i + 1; j < N; j++) {
         const dx = spot[j].x - spot[i].x;
@@ -2205,7 +2346,7 @@ function frame(now) {
     }
   }
   for (let i = 0; i < N; i++) {
-    if (isHeld(i)) continue;
+    if (isHeld(i) || (carOn && i !== docked)) continue; // (the carousel's ends can be off screen)
     spot[i].x = Math.min(Math.max(spot[i].x, loX), hiX);
     spot[i].y = Math.min(Math.max(spot[i].y, loY), hiY);
   }
@@ -2216,7 +2357,7 @@ function frame(now) {
     dock(dockNow);
   }
 
-  let cellsMoving = flying.some(Boolean); // coasting orbs need full-rate frames
+  let cellsMoving = carMoving || flying.some(Boolean); // coasting orbs need full-rate frames
   cellAnim.forEach((c, i) => {
     let p;
     if (now < c.start) {
@@ -2235,11 +2376,15 @@ function frame(now) {
     h.y += (h.ty - h.y) * (h.tdock ? smooth(14 * GATHER_SPEED) : 0);
     if (h.tw === 0 && h.w < 0.003) h.w = 0;
     if (Math.abs(h.w - h.tw) > 0.004 || Math.abs(h.dock - h.tdock) > 0.004) cellsMoving = true;
-    field.ta[1 + i] = smoothstep(0.6, 0.95, p) * (1 - h.dock); // the name appears once the cell has mostly separated
-    hoverScale[i] += ((hoveredCell === i ? 1.1 : 1) - hoverScale[i]) * smooth(14);
+    hoverScale[i] += (approachScale(i) - hoverScale[i]) * smooth(14); // swells as you reach for it
+    // its size: smaller in the carousel; back to full size as it spreads out again
+    // (one folding away keeps whatever size it has, rather than swelling on its way in)
+    if (carOn) carS[i] = i === docked ? carS[i] + (CAR_SCALE - carS[i]) * smooth(10) : CAR_SCALE * car[i].s;
+    else if (c.to > 0) carS[i] += (1 - carS[i]) * smooth(6);
+    drawnR[i] = (CELL / 2) * carS[i];
     // parked cells (p near 0) shrink to nothing so they don't fatten the orb they hide in
     const grow = clamp01(p / 0.14);
-    const radius = (CELL / 2) * (0.35 + 0.65 * p) * hoverScale[i] * grow * grow * (3 - 2 * grow) * (1 - h.dock);
+    const radius = drawnR[i] * (0.35 + 0.65 * p) * hoverScale[i] * grow * grow * (3 - 2 * grow) * (1 - h.dock);
     // close neighbours reach toward each other:
     // the ink bulges across the gap and a neck forms before they even touch
     let nx = 0;
@@ -2330,6 +2475,17 @@ function frame(now) {
     }
     put(I_CELL + i, ox + cx, oy + cy, Math.max(0, radius) * orbIntro, 2 + i * 3.1);
   });
+  if (reached >= 0 || performance.now() < capUntil) placeCaptions(); // (the names follow their orbs)
+  // gather, then inform: the picked project's details show only once every orb is back inside the
+  // main one (the others folded home, the picked one melted in). is-informed lets the card in.
+  // (in the carousel the side orbs stay out, so only the one coming into the middle counts)
+  if (docked >= 0 && !informed && held[docked].dock > 0.95 &&
+      cellAnim.every((c, i) => c.p < 0.02 || (carOn && i !== docked))) {
+    informed = true;
+    if (cardFor !== docked) fillCard(docked); // (turning the carousel swaps the details while they're hidden)
+    wrap.classList.add("is-informed");
+    if (!ex.on) carouselOut(60); // ...and then the neighbours come out to either side
+  }
 
   // --- intro: the falling drop (uses the drop slots) ---
   if (introT < 0.95) {
@@ -2430,7 +2586,7 @@ function frame(now) {
     introT < 99 ||
     Math.abs(sleep.v) > 0.05 || // waking up (or dozing off quickly): full frame rate
     Math.abs(blobScale - target) > 0.004 ||
-    hoverScale.some((h, i) => Math.abs(h - (hoveredCell === i ? 1.1 : 1)) > 0.004);
+    hoverScale.some((h, i) => Math.abs(h - approachScale(i)) > 0.004);
 }
 requestAnimationFrame(frame);
 
@@ -2442,6 +2598,13 @@ labels.addEventListener("pointerover", (e) => {
   wake();
 });
 labels.addEventListener("pointerleave", () => { hoveredCell = -1; wake(); });
+// tabbing to an orb with the keyboard reaches for it too (but not the focus a click leaves behind)
+labels.addEventListener("focusin", (e) => {
+  const li = e.target.closest("li");
+  focusCell = li && e.target.matches(":focus-visible") ? [...labels.children].indexOf(li) : -1;
+  wake();
+});
+labels.addEventListener("focusout", () => { focusCell = -1; wake(); });
 
 addEventListener("resize", () => {
   sizeField();
@@ -2577,17 +2740,65 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("pointerdown", (e) => {
   if (wrap.contains(e.target)) return;
   if (isOpen()) setOpen(false);
-  if (docked >= 0) undock(false); // clicking away lets a docked project go (and folds its panel)
+  if (docked >= 0 && !carOn) undock(false); // clicking away lets a docked project go (and folds its panel)
+});
+
+// ----- SWIPES (the carousel) -----
+// While the side orbs are out: swipe left or right anywhere to turn the row, tap a side orb to
+// bring it in, and tap away from the orb and its card to let the project go. These listen in the
+// "capture" phase, so they hear about the press before the orb itself does, and can stop a swipe
+// that ends on the orb from also counting as a tap on it.
+let swipe = null;
+let swipedAt = -1e9;
+document.addEventListener("pointerdown", (e) => {
+  swipe = null;
+  if (!carOn || ex.on || (e.pointerType === "mouse" && e.button !== 0)) return;
+  const li = e.target instanceof Element && e.target.closest(".labels li.is-side");
+  swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY,
+            side: li ? labelItems.indexOf(li) : -1, inside: wrap.contains(e.target) };
+}, true);
+document.addEventListener("pointermove", (e) => {
+  if (swipe && e.pointerId === swipe.id) { swipe.lx = e.clientX; swipe.ly = e.clientY; }
+}, true);
+function endSwipe(e, cancelled) {
+  if (!swipe || e.pointerId !== swipe.id) return;
+  const s = swipe;
+  swipe = null;
+  const dx = (cancelled ? s.lx : e.clientX) - s.x;
+  const dy = (cancelled ? s.ly : e.clientY) - s.y;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > 1.4 * Math.abs(dy)) {
+    swipedAt = performance.now();
+    press = null;             // (so the orb doesn't take it for a tap)
+    getSelection().removeAllRanges(); // (a mouse swipe across the card would leave its words selected)
+    rotate(dx < 0 ? 1 : -1);  // swipe left: the one on the right comes in, like turning a page
+    return;
+  }
+  if (cancelled || Math.hypot(dx, dy) > 12) return;
+  if (s.side >= 0) goTo(s.side);
+  else if (!s.inside) undock(false);
+}
+document.addEventListener("pointerup", (e) => endSwipe(e, false), true);
+document.addEventListener("pointercancel", (e) => endSwipe(e, true), true);
+// a swipe that ends on a link (the card's) mustn't also follow it
+document.addEventListener("click", (e) => {
+  if (performance.now() - swipedAt < 400) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+// the arrow keys turn it too
+document.addEventListener("keydown", (e) => {
+  if (!carOn || ex.on || e.altKey || e.metaKey || e.ctrlKey) return;
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  e.preventDefault();
+  rotate(e.key === "ArrowRight" ? 1 : -1);
 });
 
 // Set the starting theme (reads the ink color from the CSS, so this goes last)
 applyTheme(theme);
 
 // =====================================================================
-// PHOTOS: each photo (and each project screenshot) spreads in like a drop of ink as it scrolls
-// into view: a small round drop that opens out into its rounded rectangle. On the photos page a
-// tap opens a photo large: it grows out of its spot in the grid, its corners settling as it goes,
-// and shrinks back into it when you close it. Arrow keys or a swipe step through the photos.
+// PHOTOS: each project screenshot spreads in like a drop of ink as it scrolls into view: a small
+// round drop that opens out into its rounded rectangle. On a project's page a tap opens a
+// screenshot large: it grows out of its spot on the page, its corners settling as it goes, and
+// shrinks back into it when you close it. Arrow keys or a swipe step through the screenshots.
 // =====================================================================
 (function photos() {
   const items = [...document.querySelectorAll(".shot, .project")];
