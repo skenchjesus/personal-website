@@ -1,6 +1,6 @@
 /* Quiet, airy, flat.
    Small type, one narrow column, generous space, no borders.
-   Black + white; the single orange thing on screen is the orb. */
+   Black + white; the one color is orange, on the page links when you point at one. */
 
 /* Light mode: black ink on white. Dark mode (below): white ink on black. */
 :root {
@@ -11,6 +11,9 @@
      each is white minus the color it should look on the page, so the page subtracts back to it */
   --x-fg: #eeeeee;
   --x-muted: #8f8f8f;
+  --hot: #ff5c00;       /* orange: a page link you're pointing at */
+  --x-hot: #00a3ff;     /* ...its inverting version (white minus the orange; it looks orange on the page;
+                           wide-color screens get their own version below the dark colors) */
   --accent: #0a0a0c;    /* the ink: the color of the orb, cells and drops */
   --on-ink: #ffffff;     /* text that sits on the ink (the menu labels) */
   --photo-bg: #f4f4f4;   /* photo placeholders */
@@ -47,10 +50,19 @@
   --muted: #8a8a90;
   --x-fg: #f6f5f3;    /* (on the dark page: the color it should look, plus the page's own color) */
   --x-muted: #94949c;
+  --x-hot: #ff660c;   /* (the page's color plus the orange; red can't go past ff, so it shows a hair darker: f55c00) */
   --accent: #f1efe9;
   --on-ink: #0a0a0c;
   --photo-bg: #151518;
   --photo-fg: #55555c;
+}
+/* Wide-color screens (every recent Mac and iPhone) do the "difference" blending in their own, wider
+   colors, not in the plain web colors (sRGB) the hex codes above are written in. For greys that
+   makes no difference, but the orange's partner has to be worked out in the screen's colors too
+   (display-p3), or the orange comes out brown. These are the same sums, done in those colors. */
+@media (color-gamut: p3) {
+  :root { --x-hot: color(display-p3 0.0732 0.5946 0.8288); }
+  :root[data-theme="dark"] { --x-hot: color(display-p3 0.9660 0.4446 0.2176); }
 }
 
 * { box-sizing: border-box; }
@@ -722,6 +734,11 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   display: grid;
   place-items: center;
   padding: 2rem 1.5rem;
+  /* trim anything that pokes out past the sides. (In the carousel, a side orb's label, a long word
+     like ORANGEBALL, is wider than its circle and stuck out past a phone's edge, which let the whole
+     page slide sideways.) "clip" trims only left-right, unlike "hidden", which would trim the top and
+     bottom too */
+  overflow-x: clip;
 }
 
 /* Name sits in a banner across the top, centered */
@@ -862,30 +879,28 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   white-space: nowrap;
 }
 .name-menu a {
-  font-weight: 700;
+  /* Medium. (Helvetica Neue comes in fixed steps: Bold is 700 and the next one lighter is Medium,
+     500. Anything in between gets rounded to one of the two, and browsers don't agree which.) */
+  font-weight: 500;
   font-size: var(--caps);
   letter-spacing: var(--track);
   text-transform: uppercase;
   text-decoration: none;
   color: var(--fg);
-  transition: opacity 0.25s;
+  transition: color 0.25s;
 }
-/* point at one link and the others fade back (the same as the link lists on the inner pages) */
+/* point at a link and it turns orange; the others stay as they are. Only with a mouse: on a touch
+   screen a tapped link would stay orange. */
 @media (hover: hover) {
-  .name-menu ul:hover a { opacity: 0.35; }
-  .name-menu ul:hover a:hover { opacity: 1; }
+  .name-menu a:hover { color: var(--hot); }
 }
 /* on a touch screen the links get a finger-sized tap area (44px tall) without moving anything */
 @media (pointer: coarse) {
   .name-menu a { display: inline-block; padding: 0.9rem 0.4rem; margin: -0.9rem -0.4rem; }
 }
 
-/* the page you're on gets a thin line under it */
-.name-menu a[aria-current="page"] {
-  text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 0.45em;
-}
+/* the page you're on is in bold (the others are medium) */
+.name-menu a[aria-current="page"] { font-weight: 700; }
 
 /* on narrow screens the links drop onto their own line under the name */
 @media (max-width: 560px) {
@@ -969,6 +984,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .site-footer {
   --fg: var(--x-fg);
   --muted: var(--x-muted);
+  --hot: var(--x-hot);
   mix-blend-mode: difference;
   z-index: 51;
 }
