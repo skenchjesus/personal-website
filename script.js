@@ -1628,6 +1628,12 @@ function expand() {
   slideCard(before);
   syncHint();
   wake();
+  // once it has settled, it becomes the top of the project's page (see UNFOLDING below)
+  if (caseEl) {
+    loadCase(PROJECTS[docked].href); // (start fetching the rest of the page now)
+    clearTimeout(unf.openTimer);
+    unf.openTimer = setTimeout(unfold, reduceMotion ? 60 : UNFOLD_AFTER);
+  }
 }
 // the media fills the panel down to just above the details along its bottom edge (which are taller
 // on a phone, where they stack)
@@ -1638,6 +1644,13 @@ addEventListener("resize", fitMedia);
 
 function collapse(skipSlide) {
   if (!ex.on) return;
+  clearTimeout(unf.openTimer);
+  unf.down = false;
+  if (unf.on) {
+    // scrolled down into the project: back up to the top first (this runs again once it's there)
+    if (!skipSlide && scrollY > 1 && !unf.folding) { foldCase(); return; }
+    closeCase(); // the shader's rectangle takes over again, exactly in place
+  }
   const before = dCard.getBoundingClientRect();
   ex.on = false;
   wrap.classList.remove("is-expanded");
@@ -1658,6 +1671,247 @@ panel.addEventListener("click", () => collapse());
 dCard.addEventListener("click", (e) => {
   if (ex.on && !(e.target instanceof Element && e.target.closest("a"))) collapse();
 });
+
+// =====================================================================
+// UNFOLDING: the panel is the top of the project's page. Once it has finished opening, an ordinary
+// box (.case-hero in style.css) takes the shader rectangle's exact place, so the swap can't be seen,
+// and the rest of the project's page is loaded in underneath it. Then you just keep scrolling: the
+// panel moves up like the top of a page and the project's details follow. "view project" scrolls you
+// down to them. As you go in, the address bar changes to the project's own page, so the link can be
+// shared (and a reload opens that page, which starts with the same panel). Back, Escape or a tap on
+// the panel bring you out again.
+// =====================================================================
+const UNFOLD_AFTER = 1000; // ms after the panel starts opening: by then it, its card and its picture have all settled
+const unf = {
+  on: false,      // the box has taken over from the shader's rectangle
+  i: -1,          // ...for this project
+  openTimer: 0,
+  foldTimer: 0,
+  down: false,    // scroll down to the details as soon as they're in ("view project" was tapped early)
+  failed: false,  // the details couldn't be loaded (then "view project" just opens the project's page)
+  pushed: false,  // the address bar shows the project's page (we added that step to the history)
+  skipPop: false, // (we're stepping the history back ourselves)
+  folding: false, // on the way back up to the top, to fold the panel away
+  release: false, // ...and to let the project go altogether once it's there (a click away from it)
+  lastY: 0,      // where the page was scrolled to last time
+  w: 0,           // the window width the box was sized for
+  title: "",      // the project page's title, for the browser tab while you're in it
+};
+const homeTitle = document.title;
+let caseEl = null, caseHero = null, caseRest = null, caseBody = null;
+if (inline && canExpand) {
+  caseEl = document.createElement("div");
+  caseEl.className = "case";
+  caseEl.hidden = true;
+  caseEl.innerHTML = '<section class="case-hero"></section>' +
+    '<div class="case-rest"><div class="page"><div class="case-body"></div></div></div>';
+  caseHero = caseEl.querySelector(".case-hero");
+  caseRest = caseEl.querySelector(".case-rest");
+  caseBody = caseEl.querySelector(".case-body");
+  document.body.appendChild(caseEl);
+  history.scrollRestoration = "manual"; // (going back and forward, we put the page where it belongs)
+}
+const smoothly = reduceMotion ? "instant" : "smooth";
+
+// The rest of a project's page (its .case-body), fetched the first time it's needed. (Opened from a
+// file rather than a web server, the browser won't fetch it: then "view project" opens the page.)
+const caseCache = {};
+function loadCase(href) {
+  if (!caseCache[href]) {
+    caseCache[href] = fetch(href)
+      .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
+      .then((html) => {
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const body = doc.querySelector(".case-body");
+        if (!body) throw new Error("no .case-body in " + href);
+        return { title: doc.title, body };
+      })
+      .catch(() => { delete caseCache[href]; return null; }); // (so it tries again next time)
+  }
+  return caseCache[href];
+}
+
+// move an element without taking it out of the page on the way (so a playing video keeps playing)
+function moveInto(parent, el) {
+  if (parent.moveBefore) { try { parent.moveBefore(el, null); return; } catch (e) {} }
+  parent.appendChild(el);
+}
+// the shader's rectangle: the screen's height less the space above and below it
+const heroHeight = () => Math.max(0, H - panelGeom.top - panelGeom.bottom);
+
+function unfold() {
+  clearTimeout(unf.openTimer);
+  if (unf.on || !caseEl || !ex.on || docked < 0) return;
+  const i = docked;
+  const p = PROJECTS[i];
+  Object.assign(unf, { on: true, i, failed: false, folding: false, lastY: scrollY, w: innerWidth,
+    title: p.name + " — Michael Ottiger" });
+  // an exact copy of the panel: the same size, the same picture (moved across), a copy of the card
+  caseHero.style.height = heroHeight() + "px";
+  caseHero.setAttribute("aria-label", p.name);
+  const card = dCard.cloneNode(true);
+  card.classList.remove("flip");
+  card.removeAttribute("aria-live");
+  const link = card.querySelector(".d-link");
+  link.addEventListener("click", (e) => { if (plainClick(e) && goDown()) e.preventDefault(); });
+  caseHero.replaceChildren();
+  moveInto(caseHero, panelMedia);
+  caseHero.appendChild(card);
+  caseBody.replaceChildren();
+  // (both in the same moment, so the box appears exactly as the canvas under it is hidden)
+  caseEl.hidden = false;
+  root.classList.add("case-open");
+  if (document.activeElement === orb) link.focus({ preventScroll: true });
+  // ...and the rest of the page goes in underneath
+  loadCase(p.href).then((c) => {
+    if (!unf.on || unf.i !== i) return;
+    if (!c) {
+      unf.failed = true;
+      if (unf.down) location.href = p.href;
+      return;
+    }
+    unf.title = c.title || unf.title;
+    caseBody.replaceChildren(...[...c.body.children].map((n) => document.importNode(n, true)));
+    wirePhotos(caseBody);
+    if (unf.down) { unf.down = false; goDown(); }
+  });
+}
+
+// close it up again: the shader's rectangle takes over (again exactly in place) and the box goes
+function closeCase() {
+  if (!unf.on) return;
+  leaveCase();
+  clearTimeout(unf.foldTimer);
+  const hadFocus = caseEl.contains(document.activeElement);
+  Object.assign(unf, { on: false, folding: false, release: false, down: false });
+  moveInto(panel, panelMedia);
+  caseHero.replaceChildren();
+  caseBody.replaceChildren();
+  caseEl.hidden = true;
+  root.classList.remove("case-open");
+  if (hadFocus) orb.focus({ preventScroll: true });
+  lastStep = performance.now(); // (the ink was paused while the box was up: carry on from here, not with a jump)
+  wake();
+}
+
+// a click with no keys held: the others (open in a new tab, and so on) are left to the browser
+const plainClick = (e) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button);
+
+// down to the project's details. False if they can't be shown here (then "view project" just opens
+// the project's own page)
+function goDown() {
+  if (!caseEl || docked < 0) return false;
+  if (!unf.on) {
+    unf.down = true; // the panel opens first, and scrolls down once it has unfolded
+    if (!ex.on) expand();
+    return true;
+  }
+  if (unf.failed) return false;
+  if (!caseBody.children.length) { unf.down = true; return true; } // (still loading: it goes once they're in)
+  scrollTo({ top: caseRest.offsetTop, behavior: smoothly });
+  enterCase();
+  return true;
+}
+
+// the address bar: the project's own page while you're in it, the home page again when you leave
+const projectsLink = document.querySelector('.name-menu a[href="projects.html"]');
+function showCase(on) {
+  // (the tab's title, and "projects" lit in the header, as they are on the project's own page)
+  document.title = on ? unf.title : homeTitle;
+  if (!projectsLink) return;
+  if (on) projectsLink.setAttribute("aria-current", "page");
+  else projectsLink.removeAttribute("aria-current");
+}
+function enterCase() {
+  if (!unf.on || unf.pushed) return;
+  unf.pushed = true;
+  history.pushState({ unfolded: PROJECTS[unf.i].href }, "", PROJECTS[unf.i].href);
+  showCase(true);
+}
+function leaveCase() {
+  if (!unf.pushed) return;
+  unf.pushed = false;
+  unf.skipPop = true;
+  history.back(); // (back to the home page's own step, rather than adding another)
+  showCase(false);
+}
+
+// back up to the preview at the top
+function toPreview() {
+  leaveCase();
+  scrollTo({ top: 0, behavior: smoothly });
+}
+// fold it away from further down the page: up to the top, then fold (endFold() runs from the scroll
+// listener below once it's there). release: then let the project go too, back to the plain orb.
+function foldCase(release) {
+  unf.folding = true;
+  unf.release = !!release;
+  toPreview();
+  clearTimeout(unf.foldTimer);
+  unf.foldTimer = setTimeout(() => { if (unf.folding) endFold(); }, 1500); // (if the scroll gets interrupted)
+}
+function endFold() {
+  if (unf.release) undock(false);
+  else collapse();
+}
+
+if (caseEl) {
+  caseHero.addEventListener("click", (e) => {
+    if (!(e.target instanceof Element && e.target.closest("a"))) collapse();
+  });
+  addEventListener("scroll", () => {
+    if (!unf.on) return;
+    const y = scrollY;
+    if (unf.folding) { if (y <= 1) endFold(); }
+    // scrolling down past the panel takes you into the project
+    else if (y > unf.lastY && y > H * 0.4) enterCase();
+    unf.lastY = y;
+  }, { passive: true });
+  // Back and Forward step in and out of the details
+  addEventListener("popstate", (e) => {
+    if (unf.skipPop) { unf.skipPop = false; return; }
+    const want = e.state && e.state.unfolded;
+    if (want && unf.on && PROJECTS[unf.i].href === want) {
+      unf.pushed = true;
+      showCase(true);
+      scrollTo({ top: caseRest.offsetTop, behavior: smoothly });
+    } else if (want) {
+      location.reload(); // (the panel has been folded away since: open the project's own page)
+    } else if (unf.on) {
+      unf.pushed = false;
+      showCase(false);
+      scrollTo({ top: 0, behavior: smoothly });
+    }
+  });
+  // the box keeps the rectangle's size. (Not when only the height changes further down the page: on a
+  // phone that's the browser's bars sliding away as you scroll, and the page would jump.)
+  addEventListener("resize", () => {
+    if (!unf.on || (innerWidth === unf.w && scrollY > 1)) return;
+    unf.w = innerWidth;
+    caseHero.style.height = heroHeight() + "px";
+  });
+}
+// "view project" (in the card under a picked project, and along the open panel's edge) goes down
+// into the project here, rather than off to its page
+dLink.addEventListener("click", (e) => {
+  if (plainClick(e) && goDown()) e.preventDefault();
+});
+
+// A project's own page starts with the same panel (written into its HTML). Its picture fills the
+// panel down to just above the card, as on the home page. (The card is taller when it stacks up on a
+// phone, or once the fonts have loaded, so this follows the card's size as it changes.)
+const pageHero = !inline ? document.querySelector(".case-hero") : null;
+if (pageHero) {
+  blobScale = 0; // (the orb starts out melted away: the panel covers its corner when the page opens)
+  const media = pageHero.querySelector(".panel-media");
+  const card = pageHero.querySelector(".detail-card");
+  if (media && card) {
+    const fit = () => { media.style.bottom = Math.round(26 + card.offsetHeight + 28) + "px"; };
+    fit();
+    if ("ResizeObserver" in window) new ResizeObserver(fit).observe(card);
+    else addEventListener("resize", fit);
+  }
+}
 
 // Press an orb: a small move is a drag (it follows the finger), no move is a tap.
 labels.addEventListener("pointerdown", (e) => {
@@ -2077,6 +2331,9 @@ function frame(now) {
   // project cards animate on their own small canvases
   updateCards(now, t, cardDt);
 
+  // a project unfolded on the home page covers the ink (which is hidden): nothing to draw
+  if (unf.on) return;
+
   // When nothing is moving, draw at ~30fps instead of 60 (the drift is slow)
   if (!busy && !cardsBusy() && now - lastDraw < 32) return;
   // time since the ink last moved (not since the last screen refresh: on a calm page we skip
@@ -2121,7 +2378,19 @@ function frame(now) {
   // on the reading pages the floating orb tucks itself into a small drop while you scroll, so it
   // doesn't sit on the words you're reading, and swells back a moment after you stop
   const tuck = !inline && !isOpen() && docked < 0 && now - lastScroll < 650 ? 0.4 : 1;
-  const target = dragging ? 1.2 : nearDock ? 1.3 : (docked >= 0 ? 1.2 : isOpen() ? 0.85 : tuck) * hoverGrow;
+  // on a project's page the panel at the top covers the orb's corner (ink on ink would just look like
+  // a bump on the panel): the orb melts away while the panel is there, and comes back once you've
+  // scrolled past it
+  let covered = false;
+  if (pageHero && !dragging) {
+    const hr = pageHero.getBoundingClientRect();
+    covered = hr.bottom > orbRect.top - 8 && hr.top < orbRect.bottom + 8;
+    if (covered !== wrap.classList.contains("is-covered")) {
+      wrap.classList.toggle("is-covered", covered);
+      if (covered && isOpen()) setOpen(false);
+    }
+  }
+  const target = covered ? 0 : dragging ? 1.2 : nearDock ? 1.3 : (docked >= 0 ? 1.2 : isOpen() ? 0.85 : tuck) * hoverGrow;
   blobScale += (target - blobScale) * smooth(9);
   const pulse = 1 + 0.035 * (1 - Math.cos((2 * Math.PI * t) / 4.5));
   // during the intro the orb is born when the falling drop lands
@@ -2735,7 +3004,12 @@ orb.addEventListener("keydown", (e) => {
 // (Escape steps back one level at a time: panel -> docked orb -> everything closed)
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  if (ex.on) { collapse(); return; }
+  if (ex.on) {
+    // down in a project's details: back up to its panel first
+    if (unf.on && scrollY > 1 && !unf.folding) toPreview();
+    else collapse();
+    return;
+  }
   if (isOpen() || docked >= 0) {
     undock(false);
     setOpen(false);
@@ -2745,8 +3019,21 @@ document.addEventListener("keydown", (e) => {
 // Click anywhere else closes the menu
 document.addEventListener("pointerdown", (e) => {
   if (wrap.contains(e.target)) return;
+  // (an unfolded project has its own, just below; and not while looking at one of its photos)
+  if (unf.on || (e.target instanceof Element && e.target.closest(".lightbox"))) return;
   if (isOpen()) setOpen(false);
   if (docked >= 0 && !carOn) undock(false); // clicking away lets a docked project go (and folds its panel)
+});
+// ...and while a project is unfolded: a click beside the panel, or on your name, lets it go too. The
+// page scrolls then, so this waits for a whole click rather than the press: a finger that lands in the
+// margin to scroll the page never makes a click, so it doesn't close anything. Clicks on the panel and
+// the details are theirs (a tap on the panel folds it back), and links just go where they go.
+document.addEventListener("click", (e) => {
+  if (!unf.on || !(e.target instanceof Element)) return;
+  if (wrap.contains(e.target) || e.target.closest(".case-hero, .case-rest, .lightbox, a, button")) return;
+  if (unf.folding) unf.release = true;   // (already on the way up: let it go when it gets there)
+  else if (scrollY > 1) foldCase(true);  // further down the page: back up to the top first
+  else { setOpen(false); undock(false); }
 });
 
 // ----- SWIPES (the carousel) -----
@@ -2806,8 +3093,102 @@ applyTheme(theme);
 // screenshot large: it grows out of its spot on the page, its corners settling as it goes, and
 // shrinks back into it when you close it. Arrow keys or a swipe step through the screenshots.
 // =====================================================================
-(function photos() {
-  const items = [...document.querySelectorAll(".shot, .project")];
+// (wirePhotos() sets up the photos in part of the page: the whole page when it loads, and a project's
+// details when they're loaded in under its panel on the home page. One lightbox serves them all.)
+let lbox = null; // the open lightbox: { box, ph, cap, back, ui, shots, i }
+const LB_EASE = "cubic-bezier(0.2, 0.9, 0.3, 1)";
+
+// the biggest box with the photo's shape that fits on screen (leaving room for the caption)
+function lbFit(ratio) {
+  const pad = Math.min(48, innerWidth * 0.06);
+  const maxW = innerWidth - 2 * pad, maxH = innerHeight - 2 * pad - 48;
+  const w = Math.min(maxW, maxH * ratio), h = w / ratio;
+  return { left: (innerWidth - w) / 2, top: (innerHeight - 48 - h) / 2 + 8, width: w, height: h };
+}
+const lbPx = (r) => ({ left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+const lbSrc = (i) => lbox.shots[i].querySelector(".photo");
+
+function lbFill(i) {
+  const shots = lbox.shots;
+  lbox.i = i;
+  lbox.ph.replaceChildren(lbSrc(i).cloneNode(true));
+  const cap = shots[i].querySelector("figcaption");
+  // the caption, and where you are in the set ("3 / 8")
+  const where = shots.length > 1 ? i + 1 + " / " + shots.length : "";
+  lbox.cap.textContent = [cap ? cap.textContent : "", where].filter(Boolean).join("  ·  ");
+}
+
+function lbOpen(shots, i) {
+  if (lbox) return;
+  const src = shots[i].querySelector(".photo").getBoundingClientRect();
+  const box = document.createElement("div");
+  box.className = "lightbox";
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+  box.setAttribute("aria-label", "Photo");
+  box.tabIndex = -1;
+  box.innerHTML =
+    '<div class="lb-back"></div><div class="lb-photo"></div>' +
+    '<button class="lb-close lb-ctl" type="button">close</button>' +
+    '<div class="lb-bar">' +
+    '<button class="lb-prev lb-ctl" type="button" aria-label="Previous photo">&larr;</button>' +
+    '<p class="lb-cap" aria-live="polite"></p>' +
+    '<button class="lb-next lb-ctl" type="button" aria-label="Next photo">&rarr;</button>' +
+    "</div>";
+  lbox = { box, ph: box.querySelector(".lb-photo"), cap: box.querySelector(".lb-cap"), back: box.querySelector(".lb-back"),
+    ui: [box.querySelector(".lb-bar"), box.querySelector(".lb-close")], shots, i };
+  box.querySelector(".lb-close").addEventListener("click", lbClose);
+  box.querySelector(".lb-prev").addEventListener("click", () => lbStep(-1));
+  box.querySelector(".lb-next").addEventListener("click", () => lbStep(1));
+  if (shots.length < 2) box.querySelectorAll(".lb-prev, .lb-next").forEach((b) => (b.hidden = true));
+  lbFill(i);
+  document.body.appendChild(box);
+  const to = lbFit(src.width / src.height);
+  Object.assign(lbox.ph.style, lbPx(to));
+  const from = getComputedStyle(lbSrc(i)).borderRadius;
+  lbox.ph.animate([{ ...lbPx(src), borderRadius: from }, { ...lbPx(to), borderRadius: "18px" }], { duration: 700, easing: LB_EASE });
+  lbox.back.animate([{ opacity: 0 }, { opacity: 0.96 }], { duration: 420, easing: "ease-out" });
+  lbox.ui.forEach((el) => el.animate([{ opacity: 0 }, { opacity: 0 }, { opacity: 1 }], { duration: 700 }));
+  lbSrc(i).style.visibility = "hidden"; // it has lifted out of the grid
+  box.focus({ preventScroll: true });
+}
+
+function lbClose() {
+  if (!lbox || lbox.closing) return;
+  lbox.closing = true;
+  const { box, ph, back, ui, shots, i } = lbox;
+  const src = lbSrc(i);
+  const to = src.getBoundingClientRect();
+  const now = ph.getBoundingClientRect();
+  const radius = getComputedStyle(src).borderRadius;
+  const a = ph.animate([{ ...lbPx(now), borderRadius: "18px" }, { ...lbPx(to), borderRadius: radius }], { duration: 560, easing: LB_EASE, fill: "forwards" });
+  back.animate([{ opacity: 0.96 }, { opacity: 0 }], { duration: 380, easing: "ease-in", fill: "forwards" });
+  ui.forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" }));
+  a.onfinish = () => {
+    src.style.visibility = "";
+    box.remove();
+    shots[i].focus({ preventScroll: true });
+    lbox = null;
+  };
+}
+
+// next / previous: the photo melts into the next one's shape while it fades through
+function lbStep(d) {
+  if (!lbox || lbox.closing) return;
+  const shots = lbox.shots;
+  const n = (lbox.i + d + shots.length) % shots.length;
+  const r = shots[n].querySelector(".photo").getBoundingClientRect();
+  const now = lbox.ph.getBoundingClientRect();
+  const to = lbFit(r.width / r.height);
+  lbSrc(lbox.i).style.visibility = "";
+  shots[n].querySelector(".photo").style.visibility = "hidden";
+  lbFill(n);
+  Object.assign(lbox.ph.style, lbPx(to));
+  lbox.ph.animate([{ ...lbPx(now), opacity: 0.2 }, { ...lbPx(to), opacity: 1 }], { duration: 520, easing: LB_EASE });
+}
+
+function wirePhotos(scope) {
+  const items = [...scope.querySelectorAll(".shot, .project")];
   if (items.length && !reduceMotion && "IntersectionObserver" in window) {
     root.classList.add("ink-reveal");
     const io = new IntersectionObserver((entries) => {
@@ -2823,157 +3204,97 @@ applyTheme(theme);
     items.forEach((el) => io.observe(el));
   }
 
-  const shots = [...document.querySelectorAll(".shot")];
-  if (!shots.length) return;
-  const EASE = "cubic-bezier(0.2, 0.9, 0.3, 1)";
-  let lb = null; // the open lightbox: { box, ph, cap, i }
-
-  // the biggest box with the photo's shape that fits on screen (leaving room for the caption)
-  const fit = (ratio) => {
-    const pad = Math.min(48, innerWidth * 0.06);
-    const maxW = innerWidth - 2 * pad, maxH = innerHeight - 2 * pad - 48;
-    const w = Math.min(maxW, maxH * ratio), h = w / ratio;
-    return { left: (innerWidth - w) / 2, top: (innerHeight - 48 - h) / 2 + 8, width: w, height: h };
-  };
-  const px = (r) => ({ left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
-  const srcOf = (i) => shots[i].querySelector(".photo");
-
-  function fill(i) {
-    lb.i = i;
-    lb.ph.replaceChildren(srcOf(i).cloneNode(true));
-    const cap = shots[i].querySelector("figcaption");
-    // the caption, and where you are in the set ("3 / 8")
-    const where = shots.length > 1 ? i + 1 + " / " + shots.length : "";
-    lb.cap.textContent = [cap ? cap.textContent : "", where].filter(Boolean).join("  \u00b7  ");
-  }
-
-  function open(i) {
-    if (lb) return;
-    const src = srcOf(i).getBoundingClientRect();
-    const box = document.createElement("div");
-    box.className = "lightbox";
-    box.setAttribute("role", "dialog");
-    box.setAttribute("aria-modal", "true");
-    box.setAttribute("aria-label", "Photo");
-    box.tabIndex = -1;
-    box.innerHTML =
-      '<div class="lb-back"></div><div class="lb-photo"></div>' +
-      '<button class="lb-close lb-ctl" type="button">close</button>' +
-      '<div class="lb-bar">' +
-      '<button class="lb-prev lb-ctl" type="button" aria-label="Previous photo">&larr;</button>' +
-      '<p class="lb-cap" aria-live="polite"></p>' +
-      '<button class="lb-next lb-ctl" type="button" aria-label="Next photo">&rarr;</button>' +
-      "</div>";
-    lb = { box, ph: box.querySelector(".lb-photo"), cap: box.querySelector(".lb-cap"), back: box.querySelector(".lb-back"),
-      ui: [box.querySelector(".lb-bar"), box.querySelector(".lb-close")], i };
-    box.querySelector(".lb-close").addEventListener("click", close);
-    box.querySelector(".lb-prev").addEventListener("click", () => step(-1));
-    box.querySelector(".lb-next").addEventListener("click", () => step(1));
-    if (shots.length < 2) box.querySelectorAll(".lb-prev, .lb-next").forEach((b) => (b.hidden = true));
-    fill(i);
-    document.body.appendChild(box);
-    const to = fit(src.width / src.height);
-    Object.assign(lb.ph.style, px(to));
-    const from = getComputedStyle(srcOf(i)).borderRadius;
-    lb.ph.animate([{ ...px(src), borderRadius: from }, { ...px(to), borderRadius: "18px" }], { duration: 700, easing: EASE });
-    lb.back.animate([{ opacity: 0 }, { opacity: 0.96 }], { duration: 420, easing: "ease-out" });
-    lb.ui.forEach((el) => el.animate([{ opacity: 0 }, { opacity: 0 }, { opacity: 1 }], { duration: 700 }));
-    srcOf(i).style.visibility = "hidden"; // it has lifted out of the grid
-    box.focus({ preventScroll: true });
-  }
-
-  function close() {
-    if (!lb || lb.closing) return;
-    lb.closing = true;
-    const { box, ph, back, ui, i } = lb;
-    const src = srcOf(i);
-    const to = src.getBoundingClientRect();
-    const now = ph.getBoundingClientRect();
-    const radius = getComputedStyle(src).borderRadius;
-    const a = ph.animate([{ ...px(now), borderRadius: "18px" }, { ...px(to), borderRadius: radius }], { duration: 560, easing: EASE, fill: "forwards" });
-    back.animate([{ opacity: 0.96 }, { opacity: 0 }], { duration: 380, easing: "ease-in", fill: "forwards" });
-    ui.forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" }));
-    a.onfinish = () => {
-      src.style.visibility = "";
-      box.remove();
-      shots[i].focus({ preventScroll: true });
-      lb = null;
-    };
-  }
-
-  // next / previous: the photo melts into the next one's shape while it fades through
-  function step(d) {
-    if (!lb || lb.closing) return;
-    const n = (lb.i + d + shots.length) % shots.length;
-    const r = srcOf(n).getBoundingClientRect();
-    const now = lb.ph.getBoundingClientRect();
-    const to = fit(r.width / r.height);
-    srcOf(lb.i).style.visibility = "";
-    srcOf(n).style.visibility = "hidden";
-    fill(n);
-    Object.assign(lb.ph.style, px(to));
-    lb.ph.animate([{ ...px(now), opacity: 0.2 }, { ...px(to), opacity: 1 }], { duration: 520, easing: EASE });
-  }
-
+  const shots = [...scope.querySelectorAll(".shot")];
   shots.forEach((shot, i) => {
     shot.tabIndex = 0;
     shot.setAttribute("role", "button");
     shot.setAttribute("aria-label", "Open photo" + (shot.querySelector("figcaption") ? ": " + shot.querySelector("figcaption").textContent : ""));
-    shot.addEventListener("click", () => open(i));
+    shot.addEventListener("click", () => lbOpen(shots, i));
     shot.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(i); }
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); lbOpen(shots, i); }
     });
   });
+}
+wirePhotos(document);
 
-  // a tap closes it, a sideways swipe steps through
+// a tap closes it, a sideways swipe steps through
+{
   let down = null;
   addEventListener("pointerdown", (e) => {
     // (the buttons handle their own clicks)
-    if (lb && lb.box.contains(e.target) && !e.target.closest(".lb-ctl")) down = { x: e.clientX, y: e.clientY };
+    if (lbox && lbox.box.contains(e.target) && !e.target.closest(".lb-ctl")) down = { x: e.clientX, y: e.clientY };
   });
   addEventListener("pointerup", (e) => {
-    if (!lb || !down) return;
+    if (!lbox || !down) return;
     const dx = e.clientX - down.x, dy = e.clientY - down.y;
     down = null;
-    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
-    else if (Math.hypot(dx, dy) < 10) close();
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) lbStep(dx < 0 ? 1 : -1);
+    else if (Math.hypot(dx, dy) < 10) lbClose();
   });
   addEventListener("keydown", (e) => {
-    if (!lb) return;
-    if (e.key === "Escape") { e.stopPropagation(); close(); }
-    else if (e.key === "ArrowRight") step(1);
-    else if (e.key === "ArrowLeft") step(-1);
+    if (!lbox) return;
+    if (e.key === "Escape") { e.stopPropagation(); lbClose(); }
+    else if (e.key === "ArrowRight") lbStep(1);
+    else if (e.key === "ArrowLeft") lbStep(-1);
     else if (e.key === "Tab") {
       // keep focus inside while it's open: Tab cycles through its buttons
       e.preventDefault();
-      const f = [...lb.box.querySelectorAll(".lb-ctl")].filter((b) => !b.hidden);
+      const f = [...lbox.box.querySelectorAll(".lb-ctl")].filter((b) => !b.hidden);
       const k = f.indexOf(document.activeElement);
       if (f.length) f[(k + (e.shiftKey ? -1 : 1) + f.length + (k < 0 && e.shiftKey ? 1 : 0)) % f.length].focus();
     }
   }, true);
-})();
+}
 
 // =====================================================================
 // CURSOR: a tiny ink blob follows the mouse instead of the arrow. It swells a little over
 // anything clickable, squishes when you press, and stretches out along the way it's moving,
 // like the orbs do. (Mouse and trackpad only: phones and tablets keep their normal touch.)
 // =====================================================================
-// (the home page only: on the reading pages the normal cursor stays, so the text cursor shows over
-// words you might want to select, and anyone who relies on an enlarged system cursor keeps it)
-if (document.body.classList.contains("landing") && matchMedia("(hover: hover) and (pointer: fine)").matches) {
+// (on every page. It only takes over from the arrow once it knows where the mouse is, so a page never
+// opens with no cursor at all: see "page to page" below.)
+if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
   const blob = document.createElement("div");
   blob.className = "cursor-blob";
   blob.setAttribute("aria-hidden", "true");
   const core = document.createElement("i");
   blob.appendChild(core);
   document.body.appendChild(blob);
-  root.classList.add("has-blob");
 
   let x = -100, y = -100;      // where the pointer is
   let px = x, py = y;          // where it was last frame
   let vx = 0, vy = 0;          // smoothed speed (px/s)
   let raf = 0, last = 0;
   const CLICKABLE = "a, button, [role='button'], label, summary, input, select, textarea";
+
+  // put it at x, y, and swell it if what's under it can be clicked
+  // (and over your name while that's the way home: a project open on the home page)
+  const place = (target) => {
+    blob.style.transform = `translate(${x}px, ${y}px)`;
+    const over = target instanceof Element &&
+      (target.closest(CLICKABLE) || (root.classList.contains("case-open") && target.closest(".name-link")));
+    blob.classList.toggle("over-link", !!over);
+    root.classList.add("has-blob"); // (now the arrow can go)
+    blob.classList.add("on");
+  };
+
+  // Page to page: when you click through to another page, the blob is saved where it is, and the new
+  // page puts it straight back there (sessionStorage lasts as long as the tab). Without that, the
+  // arrow stays until the mouse moves. (Only if it was saved just now: an old position could be
+  // anywhere by the time you come back.)
+  addEventListener("pagehide", () => {
+    if (!blob.classList.contains("on")) return; // (the mouse is outside the window)
+    try { sessionStorage.setItem("blobAt", JSON.stringify({ x, y, t: Date.now() })); } catch (e) {}
+  });
+  try {
+    const at = JSON.parse(sessionStorage.getItem("blobAt") || "null");
+    sessionStorage.removeItem("blobAt");
+    if (at && Date.now() - at.t < 4000) {
+      x = px = at.x;
+      y = py = at.y;
+      place(document.elementFromPoint(x, y));
+    }
+  } catch (e) {}
 
   const tick = (now) => {
     const dt = Math.min(0.05, (now - (last || now)) / 1000) || 0.016;
@@ -2996,13 +3317,20 @@ if (document.body.classList.contains("landing") && matchMedia("(hover: hover) an
     if (e.pointerType === "touch") return;
     x = e.clientX;
     y = e.clientY;
-    blob.style.transform = `translate(${x}px, ${y}px)`;
-    blob.classList.add("on");
-    const over = e.target instanceof Element && e.target.closest(CLICKABLE);
-    blob.classList.toggle("over-link", !!over);
+    place(e.target);
     if (!raf) raf = requestAnimationFrame(tick);
   }, { passive: true });
-  addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") blob.classList.add("down"); });
+  // scrolling slides things under it while the mouse stays still (no pointermove then): look again
+  addEventListener("scroll", () => {
+    if (blob.classList.contains("on")) place(document.elementFromPoint(x, y));
+  }, { passive: true });
+  addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "touch") return;
+    x = e.clientX; // (so where it's saved, if this click goes to another page, is exactly where you clicked)
+    y = e.clientY;
+    place(e.target);
+    blob.classList.add("down");
+  });
   addEventListener("pointerup", () => blob.classList.remove("down"));
   root.addEventListener("pointerleave", () => blob.classList.remove("on")); // left the window
   addEventListener("blur", () => blob.classList.remove("on", "down"));

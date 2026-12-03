@@ -86,7 +86,7 @@ a { color: inherit; }
 /* Interface text: the menu, hints, labels, captions, dates and the clock use --font-ui, so the
    reading font can change without making the tiny spaced capitals fussy. */
 .name-menu a, .orb-hint, .orb-tip, .labels a, .now, .site-footer, .label, .meta, .pebbles li,
-.photo, .panel-media, .shot figcaption, .lightbox, .d-meta, .d-link, .card-label, .case-head .back {
+.photo, .panel-media, .shot figcaption, .lightbox, .d-meta, .d-link, .card-label {
   font-family: var(--font-ui);
 }
 
@@ -318,11 +318,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .timeline li { display: grid; grid-template-columns: 3.5rem 1fr; gap: 1rem; }
 .timeline li + li { margin-top: 0.55rem; }
 
-/* ---------- A project's own page ---------- */
-.case-head .back { display: inline-flex; margin-bottom: 2.5rem; color: var(--muted); font-size: 0.85rem; }
-.case-head .back:hover { color: var(--fg); }
-.case-head .meta { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
-.case-head .pebbles { margin-top: 0.25rem; }
+/* ---------- A project's own page (its top is the panel: see .case-hero) ---------- */
 .case-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.5rem; }
 .case-pair .shot { margin: 0; }
 
@@ -675,21 +671,42 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .orb-wrap.is-expanded:not(.is-settling) .orb-panel { pointer-events: auto; }
 .orb-wrap.is-expanded:not(.is-settling) .orb { pointer-events: none; }
 
-/* the text hands over to the on-ink color while the panel is covering it */
+/* the text hands over to the on-ink color while the panel is covering it. (Each rule here also
+   styles .case-hero, the same panel as an ordinary box: see "A project's panel" below.) */
 .d-title, .d-meta, .d-sum, .d-link { transition: color 0.35s ease 0.3s; }
 .orb-wrap.is-expanded .d-title,
-.orb-wrap.is-expanded .d-link { color: var(--on-ink); }
+.orb-wrap.is-expanded .d-link,
+.case-hero .d-title,
+.case-hero .d-link { color: var(--on-ink); }
 .orb-wrap.is-expanded .d-meta,
-.orb-wrap.is-expanded .d-sum { color: var(--on-ink); opacity: 0.62; }
-.orb-wrap.is-expanded .d-link:hover { opacity: 0.7; }
+.orb-wrap.is-expanded .d-sum,
+.case-hero .d-meta,
+.case-hero .d-sum { color: var(--on-ink); opacity: 0.62; }
+.orb-wrap.is-expanded .d-link:hover,
+.case-hero .d-link:hover { opacity: 0.7; }
+/* opened out, "view project" turns to point down: the rest of the project is below */
+.d-link .arrow { display: inline-block; transition: rotate 0.5s var(--ease); }
+.orb-wrap.is-expanded .d-link .arrow,
+.case-hero .d-link .arrow { rotate: 90deg; }
 
-/* (the long selector beats the placement rules for every orb position) */
+/* the card lies along the panel's bottom edge. On the home page it's fixed to the screen, where the
+   shader draws the panel; in .case-hero it's placed inside the box. (The long selector beats the
+   placement rules for every orb position.) */
 .orb-wrap.is-expanded .orb-detail[data-h][data-v] .detail-card {
   position: fixed;
-  top: auto;
   right: calc(var(--panel-pad) + 1.75rem);
   bottom: calc(var(--panel-bottom) + 1.6rem);
   left: calc(var(--panel-pad) + 1.75rem);
+}
+.case-hero .detail-card {
+  position: absolute;
+  right: 1.75rem;
+  bottom: 1.6rem;
+  left: 1.75rem;
+}
+.orb-wrap.is-expanded .orb-detail[data-h][data-v] .detail-card,
+.case-hero .detail-card {
+  top: auto;
   width: auto;
   max-width: none;
   padding: 0;
@@ -706,10 +723,16 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   column-gap: 2rem;
   transition: none;
 }
-.orb-wrap.is-expanded .d-title { grid-area: title; margin: 0; font-size: 1.4rem; }
-.orb-wrap.is-expanded .d-meta  { grid-area: meta; margin: 0.35rem 0 0; }
-.orb-wrap.is-expanded .d-sum   { grid-area: sum; margin: 0; font-size: 0.95rem; }
-.orb-wrap.is-expanded .d-link  { grid-area: link; justify-self: end; align-self: end; font-size: 0.95rem; }
+/* (the title is a heading of a different size on the home page and on the project's page, so its
+   line height is set here, to keep the two exactly alike) */
+.orb-wrap.is-expanded .d-title,
+.case-hero .d-title { grid-area: title; margin: 0; font-size: 1.4rem; line-height: 1.4; }
+.orb-wrap.is-expanded .d-meta,
+.case-hero .d-meta  { grid-area: meta; margin: 0.35rem 0 0; }
+.orb-wrap.is-expanded .d-sum,
+.case-hero .d-sum   { grid-area: sum; margin: 0; font-size: 0.95rem; }
+.orb-wrap.is-expanded .d-link,
+.case-hero .d-link  { grid-area: link; justify-self: end; align-self: end; font-size: 0.95rem; }
 
 .orb-wrap.is-settling.is-expanded .orb-detail[data-h][data-v] .detail-card { pointer-events: none; }
 
@@ -717,14 +740,68 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .detail-card.flip { transition: background-color 0.3s; background-color: transparent; }
 
 @media (max-width: 720px) {
-  .orb-wrap.is-expanded .orb-detail[data-h][data-v] .detail-card {
+  .orb-wrap.is-expanded .orb-detail[data-h][data-v] .detail-card,
+  .case-hero .detail-card {
     grid-template-columns: 1fr;
     grid-template-areas: "title" "meta" "sum" "link";
     row-gap: 0.4rem;
   }
-  .orb-wrap.is-expanded .d-sum  { margin-top: 0.6rem; }
-  .orb-wrap.is-expanded .d-link { justify-self: start; margin-top: 0.8rem; }
+  .orb-wrap.is-expanded .d-sum,
+  .case-hero .d-sum  { margin-top: 0.6rem; }
+  .orb-wrap.is-expanded .d-link,
+  .case-hero .d-link { justify-self: start; margin-top: 0.8rem; }
 }
+
+/* ---------- A project's panel, as the top of its page ----------
+   .case-hero is the expanded panel as an ordinary box: the same size and place, the same picture,
+   the same card along its bottom edge. A project's own page starts with it, and the project's
+   details follow below (.case-rest).
+   On the home page script.js builds one (inside .case) once the panel has finished opening, and it
+   quietly takes over from the shader's rectangle (it's an exact copy, so you can't see the swap).
+   Unlike the shader's rectangle it's part of the page, so it can scroll up like the top of a page,
+   with the project's details, loaded in from its page, following on below. */
+.case-hero {
+  position: relative;
+  margin: var(--panel-top) var(--panel-pad) var(--panel-bottom);
+  height: calc(100svh - var(--panel-top) - var(--panel-bottom)); /* (on the home page script.js sets it
+                                                                  to the shader rectangle's height) */
+  min-height: 24rem;
+  border-radius: var(--r-lg);
+  background: var(--accent);
+}
+.case-hero .panel-media { opacity: 1; transition: none; }
+.case-hero .panel-media:not(:has(img, video)) { color: color-mix(in srgb, var(--on-ink) 45%, transparent); }
+.case-page .case-hero .detail-card { cursor: auto; } /* (on the home page a tap on it folds the panel back) */
+/* the details: the reading column, on the page's own color */
+.case-rest { position: relative; background: var(--bg); }
+.case-body { padding: 4.5rem 0 8rem; }
+
+/* a project's page: the header sits at the top like the home page's, so the panel lands in the same
+   place as it does there */
+.case-page .name-row.on-page { position: absolute; top: 0; left: 0; right: 0; }
+/* ...and the orb in the corner melts away while the panel covers its spot (script.js) */
+.orb-wrap.is-covered .orb,
+.orb-wrap.is-covered .orb-tip { visibility: hidden; }
+
+/* the home page: .case lies over the top of the page, above everything but the header. While it's
+   there the ink canvas and the panel's own parts underneath are hidden (it covers them exactly), and
+   the page has no scroll bar, so its width doesn't change when it starts to scroll. */
+.case { position: absolute; top: 0; left: 0; width: 100%; z-index: 55; }
+.case[hidden] { display: none; }
+/* Only the panel and the details catch clicks. The rest of .case is see-through to clicks as well as
+   to the eye, so the header above the panel (your name, the page links) and the margins around it
+   still get them. (pointer-events: none on the layer, then auto again on the parts that should.) */
+.case { pointer-events: none; }
+.case .case-hero,
+.case .case-rest { pointer-events: auto; }
+/* while a project is open here your name is the way home: a click on it closes the project */
+.case-open .name-link { cursor: pointer; }
+.landing .case-hero { cursor: pointer; }
+.case-open .ink-field,
+.case-open .orb-panel,
+.case-open .orb-wrap .detail-card { visibility: hidden; }
+html.case-open { scrollbar-width: none; }
+html.case-open::-webkit-scrollbar { display: none; }
 
 
 /* ---------- Landing page: just the orb and the name ---------- */
