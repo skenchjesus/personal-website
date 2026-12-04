@@ -47,10 +47,10 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 // =====================================================================
 // The "now" line shown on the landing page and in every footer.
 //   doing:    what you're up to right now (leave "" for none)
-//   city:     where you are (shown next to your local time)
+//   city:     where you are (shown after your local time: "9:41:05 pm in Honolulu, Hawaii")
 //   timeZone: your time zone, like "America/New_York" or "Europe/London"
 //             (leave as undefined to show each visitor's own clock instead)
-const NOW = { doing: "", city: "Honolulu, HI", timeZone: "Pacific/Honolulu" };
+const NOW = { doing: "", city: "Honolulu, Hawaii", timeZone: "Pacific/Honolulu" };
 
 // ---------- Footer year ----------
 document.querySelectorAll("[data-year]").forEach((el) => {
@@ -69,16 +69,11 @@ function updateNow() {
       timeZone: NOW.timeZone,
     }).format(new Date()).toLowerCase();
   } catch (e) {} // an invalid time zone name just hides the time
-  const text = [NOW.doing, time, NOW.city].filter(Boolean).join(" · ");
-  nowEls.forEach((el) => {
-    // build the dot once so its pulse isn't restarted every second
-    if (!el.firstChild) {
-      const dot = document.createElement("span");
-      dot.className = "now-dot";
-      el.append(dot, document.createTextNode(""));
-    }
-    el.lastChild.nodeValue = text;
-  });
+  // "9:41:05 pm in Honolulu, Hawaii". filter(Boolean) drops whatever's empty first, so a missing
+  // time leaves just the city (no dangling "in"), and "doing", if you fill it in, goes in front.
+  const when = [time, NOW.city].filter(Boolean).join(" in ");
+  const text = [NOW.doing, when].filter(Boolean).join(" · ");
+  nowEls.forEach((el) => { el.textContent = text; });
 }
 updateNow();
 setInterval(updateNow, 1000);
@@ -824,18 +819,26 @@ const smoothstep = (a, b, v) => {
 // Drag an orb onto the main orb (or tap it) and its details appear: meta and summary are the
 // placeholders to replace with the real thing. Each links to the project's own page.
 // image: a picture (or a short looping .mp4) that fills the expanded panel, e.g. "images/nibble.jpg".
-// covers: instead of one picture, a row of covers (see COVERS): a list of up to 3 files,
-//   e.g. ["images/orangeball/jokic/1.jpg", "images/orangeball/curry/1.jpg"], or just a number for that
-//   many placeholder covers until the pictures are in.
+//   (Whatever the project's own page puts in its panel, .panel-media, takes over here as soon as that
+//   page has loaded: Orangeball's grid of posts, say. See THE PANEL'S DISPLAY.)
+// logo (optional): a drawing that stands in for the name in the opened panel's title (in the
+//   carousel the name stays in type, like the others): src, an .svg of one color (any color: the
+//   site paints it in the text's color, see .d-logo in style.css), and ratio, its "width / height". The name
+//   stays as its label, so a screen reader still says it. (Give the project's own page the same
+//   logo in its title, so the panel and the page match.)
 const MAX_CELLS = 5;
 const PROJECTS = [
   { name: "Nibble", href: "nibble.html", meta: "Design & development \u00b7 2026", image: "",
     summary: "Placeholder: one sentence about what Nibble is and who it is for." },
-  { name: "Orangeball", href: "orangeball.html", meta: "Graphic design \u00b7 2026", image: "", covers: 3,
+  { name: "Orangeball", href: "orangeball.html", meta: "Graphic design \u00b7 2026", image: "",
+    logo: { src: "images/orangeball/logo.svg", ratio: "797 / 217" },
     summary: "NBA statistical analyses, presented through editorial design." },
   { name: "Moldable Objects", href: "moldable-objects.html", meta: "Your role \u00b7 2026", image: "",
     summary: "Placeholder: one sentence about this project." },
 ].slice(0, MAX_CELLS);
+// fetch the logos now, so one is ready the moment its card opens (a new Image() downloads its src
+// even though it's never put on the page; the browser then has the file when the card asks for it)
+PROJECTS.forEach((p) => { if (p.logo) new Image().src = p.logo.src; });
 
 const POSITIONS = [
   "top-left", "top-center", "top-right",
@@ -887,11 +890,67 @@ const MENU = [
   row.appendChild(nav);
 })();
 
+// THE BANNER'S CLEARANCE: the words and pictures never reach in under your name or the page links.
+// While the header stays put at the top (a wide screen), everything in the reading column keeps
+// between your name on the left and the links on the right, with a gap. Measured here from where they
+// really are (so it holds whatever the font or the links), and handed to style.css as --room, the
+// width between them, and --case-wide, how wide a case study's pictures may go. When even the other
+// pages' 472px column won't fit between them, the screen counts as narrow: the header then tucks away
+// while you read (headerOnScroll, below), so the page can use its whole width.
+const banner = { narrow: false, onChange: null };
+(function bannerClearance() {
+  const MIN_TEXT = 472;     // (the other pages' column: the narrowest worth reading beside the header)
+  const GAP = 24;           // (between the column and your name or the links)
+  const CASE_TEXT = 720, CASE_WIDE = 1080; // (a case study's text and pictures at their widest: style.css)
+  const MIN_HANG = 60;      // (pictures hang out past the text by at least this much a side, or not at all)
+  const root = document.documentElement;
+  const measure = () => {
+    const head = document.querySelector(".landing-banner") || document.querySelector(".name-row.on-page");
+    const menu = head && head.querySelector(".name-menu ul");
+    const name = head && head.querySelector(".name-art");
+    const vw = root.clientWidth;
+    let room = vw - 48, narrow = true; // (narrow: nothing beside the column, just the page's 1.5rem edges)
+    if (menu && name) {
+      const m = menu.getBoundingClientRect(), n = name.getBoundingClientRect();
+      // (side by side? On a phone the links drop onto their own line under the name.)
+      if (m.top < n.bottom && n.top < m.bottom) {
+        // the column is centered, so it gets the same clearance on both sides: the wider of the two
+        const between = vw - 2 * (Math.max(n.right, vw - m.left) + GAP);
+        if (between >= MIN_TEXT) { room = Math.floor(between); narrow = false; }
+      }
+    }
+    // a case study's pictures break out past its text only when there's room for it to look meant
+    const text = Math.min(CASE_TEXT, room);
+    let wide = Math.min(CASE_WIDE, room);
+    if (wide - text < 2 * MIN_HANG) wide = text;
+    root.style.setProperty("--room", room + "px");
+    root.style.setProperty("--case-wide", wide + "px");
+    if (narrow !== banner.narrow) { banner.narrow = narrow; if (banner.onChange) banner.onChange(); }
+  };
+  // Measured once the whole script has run (your handwritten name is put in further down), and again
+  // whenever the header or its links change size, for whatever reason: the window resizing, a scrollbar
+  // appearing, the links' font arriving late. A ResizeObserver reports each of those, always after the
+  // browser has laid the page out at its new size, just before it paints.
+  queueMicrotask(() => {
+    measure();
+    const head = document.querySelector(".landing-banner") || document.querySelector(".name-row.on-page");
+    if (!head) return;
+    if ("ResizeObserver" in window) {
+      const ro = new ResizeObserver(measure);
+      ro.observe(head);
+      const links = head.querySelector(".name-menu ul");
+      if (links) ro.observe(links);
+    } else {
+      addEventListener("resize", measure);
+    }
+  });
+})();
+
 // On a phone (or any narrow screen, where the text runs the full width and would pass right under
 // the header's links), the header slides up out of the way while you scroll down to read, and comes
 // straight back as soon as you scroll up, which is usually when you're looking for it. It's always
 // there at the top of the page. (On wider screens it just stays: the text column passes between your
-// name and the links there.)
+// name and the links there. Which is which is measured: see bannerClearance above.)
 // When it comes back down partway down the page, a bar of the page's color comes down with it, so it
 // doesn't land on top of the words or pictures there. (A separate layer under the header: the
 // header's "difference" blending would turn a background of its own into a negative.) Up at the top
@@ -899,7 +958,6 @@ const MENU = [
 (function headerOnScroll() {
   const head = document.querySelector(".landing-banner") || document.querySelector(".name-row.on-page");
   if (!head) return;
-  const narrow = matchMedia("(max-width: 960px)"); // (below about this width, the text meets the links)
   const bar = document.createElement("div");
   bar.className = "head-bar";
   bar.setAttribute("aria-hidden", "true");
@@ -916,21 +974,23 @@ const MENU = [
   addEventListener("scroll", () => {
     const y = scrollY;
     const dy = y - lastY;
-    if (!narrow.matches || y < 60) {            // (wide, or at the top: shown, with no bar)
+    if (!banner.narrow || y < 60) {             // (wide, or at the top: shown, with no bar)
       tuck(false);
       bar.classList.remove("is-on");
       lastY = y;
       return;
     }
     if (Math.abs(dy) < 8) return;                // (ignore tiny wobbles: they add up until they count)
-    if (y + innerHeight >= document.documentElement.scrollHeight - 2) { lastY = y; return; } // (the bounce
-                                                 //  at the very bottom of the page on a phone isn't a scroll up)
+    const atBottom = y + innerHeight >= document.documentElement.scrollHeight - 2;
+    if (dy < 0 && atBottom) { lastY = y; return; } // (the bounce at the very bottom of the page on a phone
+                                                 //  isn't a scroll up; but arriving there, even in one jump, is down)
     if (dy < 0 && !bar.classList.contains("is-on")) { fit(); bar.classList.add("is-on"); } // coming back
                                                  //  down partway down the page: with its bar
     tuck(dy > 0);
     lastY = y;
   }, { passive: true });
-  narrow.addEventListener("change", () => { if (!narrow.matches) { tuck(false); bar.classList.remove("is-on"); } });
+  // (made wide enough for the column to fit beside it again: it comes back and stays)
+  banner.onChange = () => { if (!banner.narrow) { tuck(false); bar.classList.remove("is-on"); } };
   // (tabbing to one of its links brings it back, so the keyboard never lands on something hidden)
   head.addEventListener("focusin", () => tuck(false));
 })();
@@ -1014,6 +1074,7 @@ panel.setAttribute("aria-hidden", "true");
 // the project's picture or video fills the panel above its details (dock() puts it in)
 const panelMedia = document.createElement("div");
 panelMedia.className = "panel-media";
+panelMedia.inert = true; // (out of reach while the panel is shut: nothing in it can be tabbed to or tapped)
 panel.appendChild(panelMedia);
 
 // on the reading pages, a small "projects" label shows beside the orb on hover or keyboard focus,
@@ -1645,15 +1706,28 @@ let cardFor = -1;
 function fillCard(i) {
   cardFor = i;
   const p = PROJECTS[i];
-  dTitle.textContent = p.name;
+  if (p.logo) {
+    // the name in type for the carousel, like every other project, and the project's logo for once
+    // the panel opens (style.css shows one or the other: see .d-name). The logo is a drawing in
+    // CSS, not an <img>, so role="img" and a label make it read as a picture called by the name.
+    const name = document.createElement("span");
+    name.className = "d-name";
+    name.textContent = p.name;
+    const logo = document.createElement("span");
+    logo.className = "d-logo";
+    logo.setAttribute("role", "img");
+    logo.setAttribute("aria-label", p.name);
+    logo.style.setProperty("--src", `url("${p.logo.src}")`);
+    logo.style.setProperty("--ar", p.logo.ratio);
+    dTitle.replaceChildren(name, logo);
+  } else {
+    dTitle.textContent = p.name;
+  }
   dMeta.textContent = p.meta;
   dSum.textContent = p.summary;
   dLink.href = p.href;
-  // the panel's media: the project's covers, its image or video, or a placeholder saying what goes there
-  panelMedia.classList.remove("has-covers");
-  if (p.covers) {
-    buildCovers(panelMedia, p.covers, p.name);
-  } else if (p.image && /\.(mp4|webm|mov)$/i.test(p.image)) {
+  // the panel's media: the project's image or video, or a placeholder saying what goes there...
+  if (p.image && /\.(mp4|webm|mov)$/i.test(p.image)) {
     const v = document.createElement("video");
     Object.assign(v, { src: p.image, muted: true, loop: true, autoplay: true, playsInline: true });
     panelMedia.replaceChildren(v);
@@ -1665,37 +1739,200 @@ function fillCard(i) {
   } else {
     panelMedia.textContent = "image or video of " + p.name;
   }
+  // ...until its own page has loaded, if that has something better in its panel
+  showPageMedia(i);
 }
 
 // =====================================================================
-// COVERS: a project can show a row of its covers in its panel instead of a single picture (covers in
-// PROJECTS). They sit still: the work is the interesting part, not the motion. How many fit, and how
-// big, is up to style.css (.covers): three while the panel is wide, the first alone on a phone.
+// THE PANEL'S DISPLAY: the panel is the project's shop window. Whatever the project's own page puts
+// in its panel (.panel-media) shows in its panel here too, fetched from that page: for Orangeball,
+// its posts scattered across it like prints on a table, to move around and open. (Until it has
+// loaded, or opened from a file rather than a web server, the panel shows PROJECTS' image or its
+// placeholder.)
 // =====================================================================
-function buildCovers(media, items, name) {
-  const list = (typeof items === "number" ? Array.from({ length: items }, (_, k) => k) : items).slice(0, 3);
-  const row = document.createElement("div");
-  row.className = "covers";
-  // (one picture as far as a screen reader is concerned, rather than three nameless ones)
-  row.setAttribute("role", "img");
-  row.setAttribute("aria-label", "Covers of " + name + "'s posts");
-  list.forEach((item) => {
-    const cover = document.createElement("div");
-    cover.className = "cover";
-    if (typeof item === "string") {
-      const img = document.createElement("img");
-      Object.assign(img, { src: item, alt: "", decoding: "async" });
-      cover.appendChild(img);
-    } else {
-      cover.classList.add("is-mock"); // a placeholder, with its number
-      cover.dataset.n = String(item + 1).padStart(2, "0");
-    }
-    row.appendChild(cover);
+function showPageMedia(i) {
+  loadCase(PROJECTS[i].href).then((c) => {
+    if (!c || !c.media || cardFor !== i) return; // (nothing there, or another project has come in since)
+    panelMedia.replaceChildren(...[...c.media.children].map((n) => document.importNode(n, true)));
+    wirePhotos(panelMedia);
+    scatter(panelMedia);
   });
-  media.replaceChildren(row);
-  media.classList.add("has-covers");
 }
+// The same "random" number every time for the same k, so the pile is dealt out the same way on every
+// visit, and on the home page and the project's page alike (so nothing jumps as one turns into the other).
+const seeded = (k) => { const x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+// Deal the prints out (.scatter: see "The panel's display" in style.css), then let them be moved.
+function scatter(media) {
+  const table = media.querySelector(".scatter");
+  if (!table || table._dealt) return;
+  table._dealt = true;
+  const prints = [...table.children];
+  const n = prints.length;
+  if (!n) return;
+  prints.forEach((el, k) => {
+    el.style.zIndex = k + 1; // (the last one dealt lies on top)
+    el.querySelectorAll("img").forEach((img) => (img.draggable = false));
+  });
+  // The pile is dealt for the table's size, and dealt again whenever that changes (the home page's panel
+  // fills in its posts while it's still opening, and a phone can be turned on its side), until someone
+  // moves one of them: from then on, the pile is theirs, and stays as they left it.
+  let theirs = false, dealtFor = "";
+  const deal = () => {
+    const W = table.clientWidth, H = table.clientHeight;
+    if (theirs || !W || !H || dealtFor === W + "x" + H) return; // (not there yet, or nothing's changed)
+    dealtFor = W + "x" + H;
+    // How big the prints are: --tw in style.css, unless there are too many of them to lie at that size
+    // without covering each other's middles (see below). Then they're made smaller: to the biggest size
+    // at which a grid of them fits on the table with every middle clear, its prints about nine tenths
+    // of a print apart across and three quarters of one down (and a little under that, for some play).
+    table.style.removeProperty("--tw");
+    let pw = prints[0].offsetWidth || 100, ph = prints[0].offsetHeight || 125;
+    const tall = ph / pw;
+    let fits = 0, fitCols = 1;
+    for (let c = 1; c <= n; c++) {
+      const r = Math.ceil(n / c);
+      const w = Math.min((W - 4 * (c - 1)) / (1 + 0.9 * (c - 1)), (H - 6 * (r - 1)) / (tall * (1 + 0.75 * (r - 1))));
+      if (w > fits) { fits = w; fitCols = c; }
+    }
+    let cols = fitCols;
+    if (fits * 0.95 < pw) {
+      table.style.setProperty("--tw", Math.max(40, Math.floor(fits * 0.95)) + "px");
+      pw = prints[0].offsetWidth;
+      ph = prints[0].offsetHeight;
+    } else {
+      // Room to spare: each one gets a spot on a small grid in the middle of the table, nudged off it by
+      // a random amount and turned a little. The grid is the shape that best suits the table's (three
+      // across and two down on a wide screen, two across and three down on a phone), and its spots are
+      // a little closer than a print is wide, so the pile lies loosely together, overlapping a little.
+      let best = Infinity;
+      for (let c = 1; c <= n; c++) {
+        const r = Math.ceil(n / c);
+        const misfit = Math.abs(Math.log((c * pw) / (r * ph)) - Math.log(W / H)) + 0.5 * (c * r - n);
+        if (misfit < best) { best = misfit; cols = c; }
+      }
+    }
+    const rows = Math.ceil(n / cols);
+    cols = Math.ceil(n / rows); // (the rows are made as even as they can be: 21 in rows of four is
+    const slots = [];           //  4, 4, 4, 3, 3, 3, not 4, 4, 4, 4, 4 and 1 left on its own)
+    for (let r = 0; r < rows; r++) {
+      const inRow = Math.floor(n / rows) + (r < n % rows ? 1 : 0);
+      for (let i = 0; i < inRow; i++) slots.push({ r, c: i - (inRow - 1) / 2 }); // (c: from the row's middle)
+    }
+    const stepX = Math.min(pw * 1.15, (W - pw) / Math.max(1, cols - 1)); // (between neighbours' middles)
+    const stepY = Math.min(ph * 0.95, (H - ph) / Math.max(1, rows - 1));
+    const spots = prints.map((el, k) => {
+      const { r, c } = slots[k];
+      const tilt = Math.round((seeded(k * 3 + 3) - 0.5) * 16 * 10) / 10; // -8..8 degrees
+      const turn = (tilt * Math.PI) / 180, cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn));
+      return {
+        x: W / 2 + c * stepX + (r % 2 ? 0.2 : -0.1) * stepX + (seeded(k * 3 + 1) - 0.5) * 0.45 * pw,
+        y: H / 2 + (r - (rows - 1) / 2) * stepY + (seeded(k * 3 + 2) - 0.5) * 0.3 * ph,
+        tilt,
+        hx: (pw * cos + ph * sin) / 2, hy: (pw * sin + ph * cos) / 2, // (half the room it takes up, turned)
+      };
+    });
+    // Then the pile is spread out a little, until no post is lost under the others: the middle of each
+    // print (where its title is, until the real covers are in) has to be clear of every print lying on
+    // top of it. Any pair where the upper one covers the lower one's middle is pushed apart, half each,
+    // the shorter way (and the other way too, if a table's edge stops them), and a few rounds settle it.
+    // When nothing covers anything, as on a wide screen, nothing moves.
+    const midX = 0.28 * pw + 4, midY = 0.12 * ph + 4; // (half the middle that has to stay clear)
+    const onTable = (s) => {
+      s.x = Math.min(W - pw / 2, Math.max(pw / 2, s.x));
+      s.y = Math.min(H - ph / 2, Math.max(ph / 2, s.y));
+    };
+    spots.forEach(onTable);
+    const cover = (A, B, axis) => // (how far B, on top, reaches over A's middle along one axis)
+      axis === "x" ? B.hx + midX - Math.abs(B.x - A.x) : B.hy + midY - Math.abs(B.y - A.y);
+    const push = (A, B, axis, by) => {
+      const way = B[axis] >= A[axis] ? 1 : -1;
+      A[axis] -= way * (by / 2 + 0.5);
+      B[axis] += way * (by / 2 + 0.5);
+      onTable(A);
+      onTable(B);
+    };
+    for (let round = 0; round < 60; round++) {
+      let moved = false;
+      for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+        const A = spots[a], B = spots[b]; // (B lies on top of A)
+        const over = { x: cover(A, B, "x"), y: cover(A, B, "y") };
+        if (over.x <= 0 || over.y <= 0) continue;
+        moved = true;
+        const axis = over.x <= over.y ? "x" : "y", other = axis === "x" ? "y" : "x";
+        push(A, B, axis, over[axis]);
+        if (cover(A, B, axis) > 0 && cover(A, B, other) > 0) push(A, B, other, cover(A, B, other));
+      }
+      if (!moved) break;
+    }
+    prints.forEach((el, k) => {
+      const { x, y, tilt } = spots[k];
+      // (where its middle is, as a share of the room it has to move in: see .scatter in style.css)
+      el.style.setProperty("--fx", clamp01((x - pw / 2) / Math.max(1, W - pw)).toFixed(3));
+      el.style.setProperty("--fy", clamp01((y - ph / 2) / Math.max(1, H - ph)).toFixed(3));
+      el.style.setProperty("--rot", tilt + "deg");
+      el.dataset.tilt = tilt; // (for the reader, which straightens it as it opens: see lbRect)
+    });
+  };
+  deal();
+  if ("ResizeObserver" in window) new ResizeObserver(deal).observe(table);
+  else addEventListener("resize", deal);
 
+  // Moving them. With a mouse, press one and move it. With a finger, press and hold it for a moment
+  // first: a finger that sets off moving straight away is scrolling the page (the pile covers most of
+  // the panel, so it mustn't catch every swipe), and it's let go to do that. Picked up, a print lifts,
+  // comes to the top of the pile and follows the pointer; let go and it's put down there. A quick press
+  // that hardly moves is a tap, and opens it (wirePhotos' click), so a drag mustn't end in that click too.
+  const HOLD = 350; // ms a finger rests on a print before it picks it up
+  let top = n, held = null, droppedAt = -1e9;
+  const lift = () => {
+    held.lifted = true;
+    theirs = true; // (no more dealing: see above)
+    held.el.style.zIndex = ++top;
+    held.el.classList.add("is-lifted");
+    try { held.el.setPointerCapture(held.id); } catch (e) {} // (so it keeps following if the pointer outruns it)
+    haptic("pick");
+  };
+  table.addEventListener("pointerdown", (e) => {
+    const el = e.target instanceof Element && e.target.closest(".issue");
+    if (!el || held || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const box = table.getBoundingClientRect();
+    held = { el, id: e.pointerId, x: e.clientX, y: e.clientY, lifted: false, wait: 0,
+      fx: parseFloat(el.style.getPropertyValue("--fx")) || 0.5, fy: parseFloat(el.style.getPropertyValue("--fy")) || 0.5,
+      roomX: Math.max(1, box.width - el.offsetWidth), roomY: Math.max(1, box.height - el.offsetHeight) };
+    if (e.pointerType !== "mouse") held.wait = setTimeout(lift, HOLD);
+  });
+  table.addEventListener("pointermove", (e) => {
+    if (!held || e.pointerId !== held.id) return;
+    const dx = e.clientX - held.x, dy = e.clientY - held.y;
+    if (!held.lifted) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      if (held.wait) { clearTimeout(held.wait); held = null; return; } // (a finger on its way: a scroll)
+      lift();
+    }
+    held.el.style.setProperty("--fx", clamp01(held.fx + dx / held.roomX).toFixed(4));
+    held.el.style.setProperty("--fy", clamp01(held.fy + dy / held.roomY).toFixed(4));
+  });
+  const putDown = (e) => {
+    if (!held || e.pointerId !== held.id) return;
+    clearTimeout(held.wait);
+    if (held.lifted) {
+      held.el.classList.remove("is-lifted");
+      droppedAt = performance.now(); // (picked up and put down, even in the same spot: not a tap)
+    }
+    held = null;
+  };
+  table.addEventListener("pointerup", putDown);
+  table.addEventListener("pointercancel", putDown);
+  // A finger holding a print moves it, not the page. (Until it's held, the page can have it.) This has
+  // to be a touch listener that isn't "passive": that's the kind allowed to stop the page scrolling.
+  table.addEventListener("touchmove", (e) => { if (held && held.lifted) e.preventDefault(); }, { passive: false });
+  // (and a long press on a phone mustn't open the browser's own menu for it)
+  table.addEventListener("contextmenu", (e) => { if (held) e.preventDefault(); });
+  // (the click that follows a drag: stopped here, on its way down, before it reaches the print)
+  table.addEventListener("click", (e) => {
+    if (performance.now() - droppedAt < 400) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+}
 function undock(reopen) {
   if (docked < 0) return;
   collapse(true); // the whole card is fading away anyway, so no slide
@@ -1764,6 +2001,7 @@ function expand() {
 }
 function openPanel() {
   ex.gather = false;
+  panelMedia.inert = false;
   const before = dCard.getBoundingClientRect();
   wrap.classList.add("is-expanded");
   // A touch tap is followed by a synthetic click on whatever is under the finger. Keep the
@@ -1783,7 +2021,8 @@ function openPanel() {
 // the media fills the panel down to just above the details along its bottom edge (which are taller
 // on a phone, where they stack)
 function fitMedia() {
-  if (ex.on) panelMedia.style.bottom = Math.round(26 + dCard.offsetHeight + 28) + "px";
+  if (!ex.on) return;
+  panelMedia.style.bottom = Math.round(26 + dCard.offsetHeight + 28) + "px";
 }
 addEventListener("resize", fitMedia);
 
@@ -1807,6 +2046,7 @@ function collapse(skipSlide) {
   }
   const before = dCard.getBoundingClientRect();
   ex.on = false;
+  panelMedia.inert = true;
   wrap.classList.remove("is-expanded");
   if (docked >= 0) orb.setAttribute("aria-label", "Open " + PROJECTS[docked].name);
   if (!skipSlide) slideCard(before);
@@ -1823,7 +2063,9 @@ function toggleDocked() {
   else if (ex.on) collapse();
   else expand();
 }
-panel.addEventListener("click", () => collapse());
+// (a tap on one of the things on show in it opens that instead: see THE PANEL'S DISPLAY)
+const onDisplay = (e) => e.target instanceof Element && !!e.target.closest(".scatter");
+panel.addEventListener("click", (e) => { if (!onDisplay(e)) collapse(); });
 dCard.addEventListener("click", (e) => {
   if (ex.on && !(e.target instanceof Element && e.target.closest("a"))) collapse();
 });
@@ -1880,7 +2122,9 @@ function loadCase(href) {
         const doc = new DOMParser().parseFromString(html, "text/html");
         const body = doc.querySelector(".case-body");
         if (!body) throw new Error("no .case-body in " + href);
-        return { title: doc.title, body };
+        // (and what it shows in its panel, if that's more than placeholder words: see THE PANEL'S DISPLAY)
+        const media = doc.querySelector(".case-hero .panel-media");
+        return { title: doc.title, body, media: media && media.children.length ? media : null };
       })
       .catch(() => { delete caseCache[href]; return null; }); // (so it tries again next time)
   }
@@ -2013,7 +2257,7 @@ function endFold() {
 
 if (caseEl) {
   caseHero.addEventListener("click", (e) => {
-    if (!(e.target instanceof Element && e.target.closest("a"))) collapse();
+    if (!(e.target instanceof Element && e.target.closest("a")) && !onDisplay(e)) collapse();
   });
   addEventListener("scroll", () => {
     if (!unf.on) return;
@@ -2061,15 +2305,13 @@ if (pageHero) {
   blobScale = 0; // (the orb starts out melted away: the panel covers its corner when the page opens)
   const media = pageHero.querySelector(".panel-media");
   const card = pageHero.querySelector(".detail-card");
-  // a project with covers gets the same covers here as in its panel on the home page
-  const proj = PROJECTS.find((p) => p.href === here);
-  if (media && proj && proj.covers) buildCovers(media, proj.covers, proj.name);
   if (media && card) {
     const fit = () => { media.style.bottom = Math.round(26 + card.offsetHeight + 28) + "px"; };
     fit();
     if ("ResizeObserver" in window) new ResizeObserver(fit).observe(card);
     else addEventListener("resize", fit);
   }
+  if (media) scatter(media); // (Orangeball's posts: see THE PANEL'S DISPLAY)
 }
 
 // Press an orb: a small move is a drag (it follows the finger), no move is a tap.
@@ -3214,7 +3456,7 @@ orb.addEventListener("keydown", (e) => {
 // Escape closes everything: the ring of projects and any docked details
 // (Escape steps back one level at a time: panel -> docked orb -> everything closed)
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
+  if (e.key !== "Escape" || lbox) return; // (a post or photo is open: Escape closes just that)
   if (ex.on) {
     // down in a project's details: back up to its panel first
     if (unf.on && scrollY > 1 && !unf.folding) toPreview();
@@ -3306,8 +3548,8 @@ applyTheme(theme);
 // =====================================================================
 // (wirePhotos() sets up the photos in part of the page: the whole page when it loads, and a project's
 // details when they're loaded in under its panel on the home page. One lightbox serves them all.)
-// A post on a shelf (see "The posts" in style.css) opens in the same lightbox, as a reader: its cover
-// grows out of the shelf, and its slides sit in a strip behind it to drag, swipe or tap through.
+// A post (see "The panel's display" in style.css) opens in the same lightbox, as a reader: its cover
+// grows out of its thumbnail, and its slides sit in a strip behind it to drag, swipe or tap through.
 let lbox = null; // the open lightbox: { box, ph, cap, back, ui, shots, i, post }
                  // (post, for a post: { track, k: the slide you're on, n: how many, title })
 const LB_EASE = "cubic-bezier(0.2, 0.9, 0.3, 1)";
@@ -3321,6 +3563,17 @@ function lbFit(ratio) {
 }
 const lbPx = (r) => ({ left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
 const lbSrc = (i) => lbox.shots[i].querySelector(".photo");
+// Where a photo sits on screen, as an upright box, and how far it's turned. (A scattered print is
+// tilted: its on-screen box is then bigger than it is, so this works the upright box out from its
+// middle and its own size, and the reader turns it upright as it grows, and back as it shrinks home.)
+function lbRect(el) {
+  const b = el.getBoundingClientRect();
+  const holder = el.closest("[data-tilt]");
+  const tilt = holder ? parseFloat(holder.dataset.tilt) || 0 : 0;
+  if (!tilt) return { left: b.left, top: b.top, width: b.width, height: b.height, rotate: "0deg" };
+  const w = el.offsetWidth, h = el.offsetHeight;
+  return { left: b.left + (b.width - w) / 2, top: b.top + (b.height - h) / 2, width: w, height: h, rotate: tilt + "deg" };
+}
 
 function lbFill(i) {
   const shots = lbox.shots;
@@ -3344,7 +3597,7 @@ function lbFill(i) {
 
 function lbOpen(shots, i) {
   if (lbox) return;
-  const src = shots[i].querySelector(".photo").getBoundingClientRect();
+  const src = lbRect(shots[i].querySelector(".photo"));
   const post = shots[i].classList.contains("issue");
   const what = post ? "slide" : "photo";
   const box = document.createElement("div");
@@ -3373,7 +3626,8 @@ function lbOpen(shots, i) {
   const to = lbFit(src.width / src.height);
   Object.assign(lbox.ph.style, lbPx(to));
   const from = getComputedStyle(lbSrc(i)).borderRadius;
-  lbox.ph.animate([{ ...lbPx(src), borderRadius: from }, { ...lbPx(to), borderRadius: "18px" }], { duration: 700, easing: LB_EASE });
+  lbox.ph.animate([{ ...lbPx(src), borderRadius: from, rotate: src.rotate }, { ...lbPx(to), borderRadius: "18px", rotate: "0deg" }],
+    { duration: 700, easing: LB_EASE });
   lbox.back.animate([{ opacity: 0 }, { opacity: 0.96 }], { duration: 420, easing: "ease-out" });
   lbox.ui.forEach((el) => el.animate([{ opacity: 0 }, { opacity: 0 }, { opacity: 1 }], { duration: 700 }));
   lbSrc(i).style.visibility = "hidden"; // it has lifted out of the grid
@@ -3385,7 +3639,7 @@ function lbClose() {
   lbox.closing = true;
   const { box, ph, back, ui, shots, i } = lbox;
   const src = lbSrc(i);
-  const to = src.getBoundingClientRect();
+  const to = lbRect(src);
   const now = ph.getBoundingClientRect();
   const radius = getComputedStyle(src).borderRadius;
   // (a post closed partway through: its cover fades back in over the slide on the way home, so it
@@ -3397,7 +3651,8 @@ function lbClose() {
     ph.appendChild(cover);
     cover.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, easing: "ease-out", fill: "forwards" });
   }
-  const a = ph.animate([{ ...lbPx(now), borderRadius: "18px" }, { ...lbPx(to), borderRadius: radius }], { duration: 560, easing: LB_EASE, fill: "forwards" });
+  const a = ph.animate([{ ...lbPx(now), borderRadius: "18px", rotate: "0deg" }, { ...lbPx(to), borderRadius: radius, rotate: to.rotate }],
+    { duration: 560, easing: LB_EASE, fill: "forwards" });
   back.animate([{ opacity: 0.96 }, { opacity: 0 }], { duration: 380, easing: "ease-in", fill: "forwards" });
   ui.forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" }));
   a.onfinish = () => {
@@ -3436,6 +3691,14 @@ function postCount(issue) {
 function postSlides(issue) {
   const cover = issue.querySelector(".photo").cloneNode(true);
   cover.style.visibility = "";
+  // The cover on the pile is a small picture (data-full names the full-size one). The reader opens with
+  // that, since it's already loaded, and swaps in the full-size one once it has loaded and is ready to
+  // draw (decode), so it sharpens in place rather than going blank while it loads.
+  cover.querySelectorAll("img[data-full]").forEach((img) => {
+    const full = new Image();
+    full.src = img.dataset.full;
+    full.decode().then(() => { img.src = full.src; }, () => {});
+  });
   const tpl = issue.querySelector("template");
   const rest = tpl
     ? [...document.importNode(tpl.content, true).children].map((el) => {
@@ -3485,7 +3748,8 @@ function lbDrag(dx) {
 }
 
 function wirePhotos(scope) {
-  const items = [...scope.querySelectorAll(".shot, .project, .issue")];
+  // (the posts in a panel come with the panel, so they don't ink in on their own)
+  const items = [...scope.querySelectorAll(".shot, .project, .issue")].filter((el) => !el.closest(".scatter"));
   if (items.length && !reduceMotion && "IntersectionObserver" in window) {
     root.classList.add("ink-reveal");
     const io = new IntersectionObserver((entries) => {
@@ -3512,7 +3776,7 @@ function wirePhotos(scope) {
     });
   });
 
-  // the posts on a shelf: each caption gets its slide count, and a tap opens the post to read
+  // the posts: each caption gets its slide count, and a tap opens the post to read
   const issues = [...scope.querySelectorAll(".issue")];
   issues.forEach((issue, i) => {
     const n = postCount(issue);

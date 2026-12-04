@@ -90,9 +90,14 @@ a { color: inherit; }
   font-family: var(--font-ui);
 }
 
-/* ---------- Column ---------- */
+/* ---------- Column ----------
+   The rule: the column never reaches in under your name or the page links in the header. --room is
+   the width between them, measured by script.js (bannerClearance); until it has measured, or on a
+   narrow screen where the header tucks away while you read, it's the whole page less its edges.
+   (The max-width counts the 1.5rem of padding on each side, so the text gets --room at most.) */
+:root { --room: calc(100vw - 3rem); }
 .page {
-  max-width: 520px;
+  max-width: min(520px, var(--room) + 3rem);
   margin: 0 auto;
   padding: 0 1.5rem;
 }
@@ -225,7 +230,6 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 
 /* the ink-drop reveal (only once script.js has marked the page, so photos never stay hidden without it) */
 .ink-reveal .shot .photo,
-.ink-reveal .issue .photo,
 .ink-reveal .project .photo { clip-path: inset(36% 36% round 160px); opacity: 0; }
 .ink-reveal .in .photo,
 .ink-reveal .project.in .photo { animation: ink-drop 1.15s cubic-bezier(0.25, 0.9, 0.3, 1) forwards; }
@@ -335,18 +339,27 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .timeline li + li { margin-top: 0.55rem; }
 
 /* ---------- A project's own page (its top is the panel: see .case-hero) ---------- */
+/* A case study is read like an article, so its column is wider than the other pages': 720px of
+   text, or less if that would reach the header's name or links (--room: see "Column"). Its
+   paragraphs fill the column rather than stopping at 46ch like the other pages' (see p), and are a
+   size up from the site's 14px: a longer line wants bigger type, so 15px keeps it near 110
+   characters, not 120. */
+.case-rest .page { max-width: calc(min(720px, var(--room)) + 3rem); }
+.case-body p { max-width: none; font-size: 15px; }
+
 .case-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.5rem; }
 .case-pair .shot { margin: 0; }
 
 /* Pictures run wider than the words, the way a magazine does it: the text keeps its reading width
-   (the 520px column), and the screenshot pairs and the posts' shelf break out of it on bigger
-   screens, up to 880px, centered under it. How: the box is made wider than the column it sits in,
-   and its left and right margins go negative by half the difference, so it hangs out evenly on both
-   sides. (100% in a margin means the column's width.) On a phone the column already fills the
+   (the 720px column), and the screenshot pairs break out of it on bigger screens, up to 1080px,
+   centered under it. --case-wide (script.js: bannerClearance) is how wide they may go: never into
+   the header's name or links, and only if they'd hang out at least 60px a side, far enough to read as
+   meant (otherwise they line up with the text). How: the box is made wider than the column it sits
+   in, and its left and right margins go negative by half the difference, so it hangs out evenly on
+   both sides. (100% in a margin means the column's width.) On a phone the column already fills the
    screen less its edges, so the difference is nothing and nothing changes. */
-.case-pair,
-.shelf {
-  --wide: min(880px, 100vw - 3rem);
+.case-pair {
+  --wide: var(--case-wide, min(1080px, 100vw - 3rem));
   width: var(--wide);
   margin-inline: calc((100% - var(--wide)) / 2);
 }
@@ -354,63 +367,76 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   .case-pair { gap: 1.5rem; }
 }
 
-/* ---------- The posts (Orangeball): a shelf of covers ----------
-   Each cover has two sheets peeking out to its right, the way a carousel's next slides wait to the
-   right: "there's more inside". They slide out from behind it once it has inked in, and fan a little
-   further when you point at it. (--r is the posts' shape: 4/5 tall, or 1 for square.) */
-.shelf {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2.5rem 1.75rem;
-  margin-top: 1.5rem;
+/* ---------- The panel's display (Orangeball's posts) ----------
+   The panel is the project's shop window: everything it made, scattered across it like prints
+   tossed on a table, each a little turned, some overlapping. Pick one up and drag it anywhere (it
+   comes to the top of the pile); tap one to open it. script.js (THE PANEL'S DISPLAY) deals them out
+   and moves them: it sets each one's --fx and --fy, where it lies as a share (0..1) of the room it
+   has to move in across and down, and --rot, how far it's turned. Because they're shares, the pile
+   keeps its shape when the panel changes size, and no print can ever be dragged off the table.
+   Each one is a post: two sheets peek out to the right of its cover, the way a carousel's next
+   slides wait to the right ("there's more inside"). They sit on the ink, so their colors are mixed
+   from the ink and its words' color. */
+.panel-media:has(.scatter) { background: none; left: 0; right: 0; }
+.scatter {
+  --tw: 170px;   /* a print's width */
+  --ratio: 0.8;  /* the posts' shape, width / height: 4:5 tall (1 for square) */
+  --peek: 4px;   /* how far the sheets peek out beside each cover */
+  position: absolute;
+  inset: 14px 1.75rem;  /* (the table: in line with the words below, with room for a turned corner) */
 }
-/* (three to a row once it has the room: see "Pictures run wider than the words" above) */
-@media (min-width: 720px) {
-  .shelf { grid-template-columns: repeat(3, 1fr); gap: 3rem 2rem; }
+.scatter .issue {
+  position: absolute;
+  width: var(--tw);
+  /* its center, somewhere between half a print in from one edge and half a print in from the other */
+  left: calc(var(--tw) / 2 + var(--fx, 0.5) * (100% - var(--tw)));
+  top: calc(var(--tw) / var(--ratio) / 2 + var(--fy, 0.5) * (100% - var(--tw) / var(--ratio)));
+  translate: -50% -50%;
+  rotate: var(--rot, 0deg);
+  cursor: grab;
+  touch-action: manipulation;   /* (a finger that moves scrolls the page; one that's held a moment picks the print up: see scatter in script.js) */
+  -webkit-touch-callout: none;  /* (no iPhone menu for it on a long press) */
+  -webkit-user-select: none;
+  user-select: none;
+  transition: scale 0.3s var(--ease);
+}
+.scatter .issue .photo { box-shadow: 0 3px 12px rgb(0 0 0 / 0.18); transition: scale 0.7s var(--ease), box-shadow 0.3s var(--ease); }
+/* picked up: lifted off the table, its shadow spreading */
+.scatter .issue.is-lifted { cursor: grabbing; scale: 1.06; }
+.scatter .issue.is-lifted .photo { box-shadow: 0 16px 36px rgb(0 0 0 / 0.28); }
+@media (max-width: 560px) {
+  .scatter { --tw: 100px; }
 }
 .issue { margin: 0; cursor: pointer; }
 .issue .stack {
   position: relative;
-  isolation: isolate;       /* (so the sheets can sit behind the cover without going behind the page) */
-  margin-right: 12px;       /* room for the sheets inside its column */
+  isolation: isolate;         /* (so the sheets can sit behind the cover without going behind the panel) */
+  margin-right: var(--peek);  /* room for the sheets */
 }
 .issue .stack::before,
 .issue .stack::after {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: var(--r-sm);
+  border-radius: calc(var(--tw) * 0.06);
   transition: translate 0.7s var(--ease);
 }
-.issue .stack::before { z-index: -1; translate: 6px 0; scale: 1 0.94; background: color-mix(in srgb, var(--fg) 10%, var(--bg)); }
-.issue .stack::after  { z-index: -2; translate: 12px 0; scale: 1 0.88; background: color-mix(in srgb, var(--fg) 5%, var(--bg)); }
+.issue .stack::before { z-index: -1; translate: calc(var(--peek) / 2) 0; scale: 1 0.94; background: color-mix(in srgb, var(--on-ink) 9%, var(--accent)); }
+.issue .stack::after  { z-index: -2; translate: var(--peek) 0; scale: 1 0.88; background: color-mix(in srgb, var(--on-ink) 5%, var(--accent)); }
 .issue .photo {
-  aspect-ratio: var(--r, 4 / 5);
-  border-radius: var(--r-sm);
+  aspect-ratio: var(--ratio);
+  border-radius: calc(var(--tw) * 0.06);
+  background: color-mix(in srgb, var(--on-ink) 14%, var(--accent));
+  color: color-mix(in srgb, var(--on-ink) 50%, transparent);
   transition: scale 0.7s var(--ease);
 }
 @media (hover: hover) {
-  .issue:hover .photo { scale: 1.015; }
-  .issue:hover .stack::before { translate: 9px 0; }
-  .issue:hover .stack::after { translate: 18px 0; }
+  .issue:hover .photo { scale: 1.03; }
+  .issue:hover .stack::before { translate: calc(var(--peek) * 0.8) 0; }
+  .issue:hover .stack::after { translate: calc(var(--peek) * 1.6) 0; }
 }
-.issue figcaption {
-  margin-top: 0.6rem;
-  font-family: var(--font-ui);
-  font-size: var(--caps);
-  letter-spacing: var(--track);
-  text-transform: uppercase;
-  line-height: 1.6;
-  color: var(--muted);
-}
-.issue .issue-title { display: block; color: var(--fg); }
-.issue .issue-count { display: block; }  /* (its own line, so a long title never splits it) */
-/* the sheets wait behind the cover until it has inked in, then slide out */
-.ink-reveal .issue:not(.in) .stack::before,
-.ink-reveal .issue:not(.in) .stack::after { translate: 0 0; opacity: 0; }
-.ink-reveal .issue.in .stack::before { animation: sheet-out 0.9s 0.55s var(--ease) backwards; }
-.ink-reveal .issue.in .stack::after  { animation: sheet-out 0.9s 0.7s var(--ease) backwards; }
-@keyframes sheet-out { from { translate: 0 0; opacity: 0; } } /* (hidden until then: the cover is still a small drop) */
+.issue figcaption { display: none; } /* (its title shows when it's opened) */
+.issue:focus-visible { outline-color: var(--on-ink); }
 
 /* little drops of ink with the label carved out of them, like the project orbs; each one a
    slightly different pebble, and they squish when you touch them */
@@ -817,6 +843,30 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
    line height is set here, to keep the two exactly alike) */
 .orb-wrap.is-expanded .d-title,
 .case-hero .d-title { grid-area: title; margin: 0; font-size: 1.4rem; line-height: 1.4; }
+/* a project's logo standing in for its name (logo in PROJECTS, script.js; and its page's title).
+   Like your handwritten name, the drawing is a stencil ("mask") over a block of the text's color
+   (currentColor), so it's in black and white like everything else: it's whatever color the title's
+   words would be. On the panel that's white on the black ink in light mode, black on the pale ink in
+   dark mode; and on the home page, where the card inverts over whatever is under it (see "Text the
+   ink can pass under"), it inverts with the words beside it. The element carries its own drawing
+   (--src) and shape (--ar, width / height). Sized in em, so it follows the title wherever it is: the
+   panel, the project's page, a phone. 1.75em tall gives its letters about the weight of the bold name. */
+.d-logo {
+  display: inline-block;
+  vertical-align: bottom;
+  height: 1.75em;
+  aspect-ratio: var(--ar);
+  background-color: currentColor;
+  -webkit-mask: var(--src) no-repeat center / contain;
+  mask: var(--src) no-repeat center / contain;
+}
+/* On the home page the card names the project in type while you flip through the carousel, the
+   same as every other project, and the logo takes over once the panel opens. The card fades in from
+   nothing as it slides into the panel (slideCard in script.js), so the swap can't be seen. (.d-name,
+   the name in type, is only there alongside a logo.) */
+.orb-wrap:not(.is-expanded) .d-logo,
+.orb-wrap.is-expanded .d-name,
+.case-hero .d-name { display: none; }
 .orb-wrap.is-expanded .d-meta,
 .case-hero .d-meta  { grid-area: meta; margin: 0.35rem 0 0; }
 .orb-wrap.is-expanded .d-sum,
@@ -972,16 +1022,6 @@ html.case-open::-webkit-scrollbar { display: none; }
   white-space: nowrap;
   max-width: none;
   color: var(--muted);
-}
-.now-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 0.6rem;
-  border-radius: 50%;
-  background: var(--fg);
-  vertical-align: middle;
-  animation: breathe 3s ease-in-out infinite;
 }
 .landing .now {
   position: fixed;
@@ -1315,41 +1355,3 @@ html.case-open::-webkit-scrollbar { display: none; }
   cursor: pointer;
 }
 .tune button[data-act="replay"] { background: var(--fg); color: var(--bg); }
-
-/* ---------- Covers: a project's panel can show a row of its posts' covers instead of one picture
-   (covers in PROJECTS; script.js builds the row). Three side by side while the panel is wide enough,
-   just the first on a phone. The panel is a "size container", so the covers measure themselves
-   against it (cqw = 1% of its width, cqh = 1% of its height) rather than against the screen. ---------- */
-.panel-media.has-covers { background: none; container-type: size; }
-.covers {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 1.25rem;
-  width: 100%;
-  height: 100%;
-}
-.cover {
-  position: relative;
-  flex: none;
-  /* a third of the width (less the two gaps), unless that would be too tall for the panel */
-  width: min(calc((100cqw - 2.5rem) / 3), 72cqh * 4 / 5);
-  aspect-ratio: 4 / 5; /* Instagram's tall posts */
-  overflow: hidden;
-  border-radius: 6px;
-}
-.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-/* placeholders until the pictures are in: a faint tile with its number */
-.cover.is-mock { background: color-mix(in srgb, var(--on-ink) 9%, transparent); }
-.cover.is-mock::after {
-  content: "post " attr(data-n);
-  position: absolute;
-  left: 10px;
-  bottom: 8px;
-  color: color-mix(in srgb, var(--on-ink) 40%, transparent);
-}
-/* too narrow for three: the first one alone, as big as the panel allows */
-@container (max-width: 560px) {
-  .cover:not(:first-child) { display: none; }
-  .cover { width: min(100cqw, 92cqh * 4 / 5); }
-}
