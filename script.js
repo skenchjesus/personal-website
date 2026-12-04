@@ -803,8 +803,8 @@ const hash1 = (n) => {
 };
 
 // easing helpers
-const easeOutBack = (q) => {
-  const c1 = 1.1;
+// eases out past 1 and back: c1 is how far it overshoots (0 = no overshoot, a plain ease-out)
+const easeOutBack = (q, c1 = 1.1) => {
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(q - 1, 3) + c1 * Math.pow(q - 1, 2);
 };
@@ -1352,7 +1352,7 @@ function measureApproach(now) {
     if (pointer) {
       const a = labels.getBoundingClientRect(); // (a zero-size box at the main orb's center)
       PROJECTS.forEach((p, i) => {
-        if ((carOn ? ring < 0.9 : cellAnim[i].p < 0.9) || off(i)) return; // still on its way out
+        if ((carOn ? Math.min(ring, side) < 0.9 : cellAnim[i].p < 0.9) || off(i)) return; // still on its way out
         const d = Math.hypot(pointer.x - (a.left + cur[i].x), pointer.y - (a.top + cur[i].y));
         approach[i] = 1 - smoothstep(APPROACH_NEAR, APPROACH_FAR, d);
       });
@@ -1453,6 +1453,27 @@ const CARD_FADE = 200;      // ms the ring waits for the details to fade. The ca
                             // blobs, without a still moment in between
 let ring = 0;               // how far out the ring is, 0..1 (eased in the frame loop)
 let ringFront = -1;         // the orb at the front, that takes over from the main orb (kept after letting go)
+// The orbs round the sides come out on their own clock: when the ring comes out from nothing they
+// divide off the main orb like the scattered orbs do (swell out of its edge, stretch a strand of
+// ink that snaps, overshoot a touch and settle) instead of sliding straight out.
+let side = 0;               // how far out the side orbs are (eased in the frame loop; a little over 1 while overshooting)
+let sideR = 0;              // ...and how big, 0..1
+// How dividing off onto the ring feels. (Open the home page with ?tune on the end of the address and a
+// panel of sliders appears for these, so they can be tried out live: see TUNING at the end.)
+const BUD = {
+  dur: 750,    // ms, from tap to settled
+  swell: 0.25, // the bud grows on the main orb's edge over this first share of it...
+  go: 0.16,    // ...and sets off from this point on (a little before it's fully grown, so it flows)
+  edge: 0.95,  // how far out the bud's center sits while it grows, in main-orb radii (more = a bigger bulge)
+  bounce: 1.1, // how far it overshoots its place before settling back (0 = it doesn't)
+  snap: 0.43,  // how far along its trip its strand snaps (later = a longer, thinner strand)
+};
+const BUD_DEFAULT = { ...BUD };
+let budAt = -1;             // when they started dividing off (-1 = they aren't: they just ease, as when coming back)
+let budFront = -1;          // ...round the one that was at the front then (it never divides off: it's the main orb)
+const budSnap = PROJECTS.map(() => 0); // when each one's strand snapped (0 = not yet)
+const kOut = PROJECTS.map(() => 0);    // how far out onto the ring each orb is drawn: `ring` for the front one, `side`
+                                       // for the rest, eased so a turn that swaps them over can't make one jump
 const STEP = (2 * Math.PI) / Math.max(N, 3);  // the angle between neighbours on the ring
 const ang = PROJECTS.map(() => 0);             // each orb's angle on the ring right now (0 = front)
 const turn = { from: [], to: PROJECTS.map(() => 0), start: -1 }; // the turn in progress
@@ -1489,6 +1510,13 @@ function carouselOut(delay) {
     // coming out fresh: everyone starts in their place (rather than turning from wherever they were)
     PROJECTS.forEach((_, i) => { ang[i] = turn.to[i] = carOffset(i) * STEP; });
     turn.start = -1;
+    // ...and the side orbs divide off the main orb
+    budAt = carAt;
+    budFront = docked;
+    budSnap.fill(0);
+    side = 0;
+  } else {
+    budAt = -1; // (still partly out: they just ease back to their places)
   }
   wrap.classList.add("is-carousel");
   syncCarLabels();
@@ -1504,7 +1532,7 @@ function carouselIn() {
 }
 // turn the ring one place: dir = +1 brings round the one on the right, -1 the one on the left
 function rotate(dir) {
-  if (!carOn || docked < 0 || ex.on) return;
+  if (!carOn || docked < 0 || ex.on || side < 0.9) return; // (not until they've divided off)
   const was = docked;
   const next = (((docked + dir) % N) + N) % N;
   if (next === was) return;
@@ -1533,6 +1561,27 @@ function rotate(dir) {
 function goTo(i) {
   const o = carOffset(i);
   if (o) rotate(Math.sign(o));
+}
+// HOME PAGE: a tap on the closed orb brings the projects straight out onto the ring, with the one
+// you looked at last (or the first) at the front and its details showing. There's no picking from
+// scattered orbs first: the ring already shows them all and turns to any of them. (The scattered
+// orbs are still how the small floating orb on the reading pages opens: a corner has no room for
+// a ring.) Underneath it's set up just as if that project had been dragged in and swallowed.
+function openRing() {
+  const i = ringFront >= 0 ? ringFront : 0;
+  held.forEach((h, k) => Object.assign(h, k === i
+    ? { x: 0, y: 0, tx: 0, ty: 0, w: 1, tw: 1, dock: 1, tdock: 1 }  // swallowed: inside the main orb
+    : { w: 0, tw: 0, dock: 0, tdock: 0 }));
+  cellAnim.forEach((c) => { c.p = c.from = c.to = 0; }); // every other orb tucked away inside it too
+  docked = i;
+  fillCard(i);
+  informed = true;
+  wrap.classList.add("is-docked", "is-informed", "hint-seen");
+  orb.setAttribute("aria-label", "Open " + PROJECTS[i].name);
+  dockedThisVisit = true; // (so no "click a blob" hint or drips)
+  carOn = false;          // (tapped again while it was still folding away: come straight back out)
+  carouselOut(0);
+  syncHint();
 }
 try { localStorage.removeItem("dock-hint-seen"); } catch (e) {} // an older version remembered this forever
 
@@ -2483,6 +2532,28 @@ function frame(now) {
   ring += (ringGoal - ring) * smooth(ringGoal ? 5 : 7);
   if (Math.abs(ringGoal - ring) < 0.002) ring = ringGoal;
   let ringMoving = ring !== ringGoal;
+  // the side orbs: dividing off, or otherwise easing along with the ring. Dividing off comes in two
+  // overlapping parts. First each one grows as a bud on the main orb's edge: it swells to full size
+  // while its center only moves out to about that edge, so the main orb seems to bulge out on both
+  // sides. Then it lets go and travels out to its place, stretching a strand of ink that snaps (see
+  // the cells below), overshooting a touch and settling back.
+  if (!carOn) budAt = -1;
+  const budQ = budAt >= 0 ? clamp01((now - budAt) / (reduceMotion ? 1 : BUD.dur)) : 1;
+  if (budQ < 1) {
+    const swell = smoothstep(0, BUD.swell, budQ);                    // 0..1: the bud growing on the edge
+    const go = clamp01((budQ - BUD.go) / (1 - BUD.go));              // 0..1: the trip out
+    const edge = clamp01((orbR * BUD.edge) / Math.max(1, carGap())); // (where the edge is, as a share of the trip)
+    side = edge * swell + (1 - edge) * easeOutBack(go * go * (3 - 2 * go), BUD.bounce);
+    sideR = swell;
+    ringMoving = true;
+  } else {
+    side += (ringGoal - side) * smooth(ringGoal ? 5 : 7);
+    if (Math.abs(ringGoal - side) < 0.002) side = ringGoal;
+    if (side !== ringGoal) ringMoving = true;
+    // (coming or going any other way, they keep most of their size while they travel, like the scattered orbs)
+    const g = clamp01(side / 0.14);
+    sideR = Math.min(1, 0.35 + 0.65 * side) * g * g * (3 - 2 * g);
+  }
   if (turn.start >= 0) {
     const q = clamp01((now - turn.start) / (reduceMotion ? 1 : RING_TURN));
     const ez = q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2; // ease in and out
@@ -2677,8 +2748,15 @@ function frame(now) {
     if (h.tw === 0 && h.w < 0.003) h.w = 0;
     if (Math.abs(h.w - h.tw) > 0.004 || Math.abs(h.dock - h.tdock) > 0.004) cellsMoving = true;
     hoverScale[i] += (approachScale(i) - hoverScale[i]) * smooth(14); // swells as you reach for it
+    // how far out onto the ring this one is: the front one hands over from the main orb with the ring
+    // itself, the others divide off on their own clock (see `side`). The two can differ a little (the
+    // side orbs overshoot), so when a turn brings a new one to the front it eases over, rather than jump.
+    const kWant = i === ringFront ? ring : side;
+    kOut[i] += (kWant - kOut[i]) * smooth(18);
+    if (Math.abs(kWant - kOut[i]) < 0.001) kOut[i] = kWant;
+    const kRing = kOut[i];
     // on the ring its size comes from how far back it is
-    drawnR[i] = (CELL / 2) * (1 + (ringScale(ang[i]) - 1) * ring);
+    drawnR[i] = (CELL / 2) * (1 + (ringScale(ang[i]) - 1) * Math.min(1, kRing));
     // parked cells (p near 0) shrink to nothing so they don't fatten the orb they hide in
     const grow = clamp01(p / 0.14);
     let radius = (CELL / 2) * (0.35 + 0.65 * p) * hoverScale[i] * grow * grow * (3 - 2 * grow) * (1 - h.dock);
@@ -2704,8 +2782,8 @@ function frame(now) {
     let cy = spot[i].y * p * (1 - h.w) + h.y * h.w + nlean[i].y;
     // the carousel: blend from there to its place on the ring. (The docked one blends in twice as
     // fast while the main orb hands over to it, so the front never dips in size as one replaces the other.)
-    if (ring > 0) {
-      const k = ring;
+    if (kRing > 0) {
+      const k = kRing;
       const rp = ringPos(ang[i]);
       const back = 1 - (1 + Math.cos(ang[i])) / 2; // (the further back, the more it bobs, like the floating orbs)
       const d = DRIFT[i];
@@ -2714,7 +2792,7 @@ function frame(now) {
       cx += (rp.x - cx) * k;
       cy += (rp.y - cy) * k;
       const ringR = (CELL / 2) * ringScale(ang[i]) * hoverScale[i];
-      radius += (ringR - radius) * k;
+      radius += (ringR - radius) * (i === ringFront ? k : sideR); // (the side orbs grow on their own: see `side`)
       if (i === ringFront && orbDrawR > 0.01) {
         // The hand-over at the front: the shader melts overlapping shapes together with a smooth union
         // (it adds up e^(r/k) for every shape, k = INK.k), so two shapes on the same spot come out
@@ -2743,17 +2821,28 @@ function frame(now) {
     const speedNow = Math.hypot(jl.sx, jl.sy);
     // remember when this orb last moved (more than its gentle drift), so it only drips once it has settled
     if (speedNow > STILL_SPEED || p < 0.98 || h.w > 0.01 || flying[i]) stillSince[i] = now / 1000;
+    // cell division: dividing off the main orb, either scattering (c) or onto the ring (side)
+    const ringBud = budAt >= 0 && i !== budFront;
+    const dividing = ringBud || c.opening;
+    const dp = ringBud ? side : p; // how far along its trip out it is
     // (less of it while dividing off: the gum strand does the stretching then, and the orb stays round)
-    const pull = reduceMotion ? 0 : ((JELLY_MAX * speedNow) / (speedNow + JELLY_SPEED)) * (c.opening && p < 0.98 ? 0.35 : 1);
+    const pull = reduceMotion ? 0 : ((JELLY_MAX * speedNow) / (speedNow + JELLY_SPEED)) * (dividing && dp < 0.98 ? 0.35 : 1);
     let tx2 = speedNow > 1 ? (jl.sx / speedNow) * pull : 0;
     let ty2 = speedNow > 1 ? (jl.sy / speedNow) * pull : 0;
-    // cell division: the gum strand back to the main orb (only while opening, and not while held)
+    // the gum strand back to the main orb (only while dividing off, and not while held)
     const nk = i * 4;
-    if (c.opening && p >= NECK_SNAP && !c.snapAt) c.snapAt = now;
-    const recoil = c.snapAt ? clamp01((now - c.snapAt) / NECK_RECOIL) : 0;
-    if (!reduceMotion && c.opening && p > 0.02 && recoil < 1 && h.w < 0.01 && h.dock < 0.01) {
+    const snapP = ringBud ? BUD.snap : NECK_SNAP; // (where along the trip the strand snaps)
+    if (dividing && dp >= snapP) {
+      if (ringBud && !budSnap[i]) budSnap[i] = now;
+      else if (!ringBud && !c.snapAt) c.snapAt = now;
+    }
+    const snapAt = ringBud ? budSnap[i] : c.snapAt;
+    const recoil = snapAt ? clamp01((now - snapAt) / NECK_RECOIL) : 0;
+    // (a scattered orb loses its strand as soon as a finger takes it or it docks; on the ring, one that's
+    // turned to the front finishes sliding its snapped stub home rather than drop it)
+    if (!reduceMotion && dividing && dp > 0.02 && recoil < 1 && (ringBud || (h.w < 0.01 && h.dock < 0.01))) {
       const root = NECK_ROOT * Math.min(orbR, radius);
-      const u = clamp01((p - 0.12) / (NECK_SNAP - 0.12)); // 0..1 on the way to the snap
+      const u = clamp01((dp - 0.12) / (snapP - 0.12)); // 0..1 on the way to the snap
       // it thins quickly at first, then hangs on as a thread until it gives way; once snapped, each
       // loose end balls up (like snapped gum) as it slides home, so it never trails off into a point
       field.neck[nk] = (root * 0.85 - THREAD) * Math.pow(1 - u, 2.2) + THREAD +
@@ -2762,7 +2851,7 @@ function frame(now) {
       // after the snap the two halves slide apart and back into their orbs, easing in and out (no jolt)
       const back = recoil * recoil * (3 - 2 * recoil);
       field.neck[nk + 3] = back;
-      field.neck[nk + 2] = smoothstep(0.02, 0.12, p) * (1 - smoothstep(0.75, 1, recoil));
+      field.neck[nk + 2] = smoothstep(0.02, 0.12, dp) * (1 - smoothstep(0.75, 1, recoil));
       cellsMoving = true;
     } else {
       field.neck[nk + 2] = 0;
@@ -3014,6 +3103,8 @@ function endPress() {
     snapTo(nearestAnchor(r.left + r.width / 2, r.top + r.height / 2));
   } else if (docked >= 0) {
     toggleDocked(); // swell the project open (or fold it back)
+  } else if (carousel && !isOpen()) {
+    openRing(); // (home page)
   } else {
     setOpen(!isOpen());
   }
@@ -3030,6 +3121,7 @@ orb.addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
     if (docked >= 0) toggleDocked();
+    else if (carousel && !isOpen()) openRing();
     else setOpen(!isOpen());
     return;
   }
@@ -3382,4 +3474,67 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
   addEventListener("pointerup", () => blob.classList.remove("down"));
   root.addEventListener("pointerleave", () => blob.classList.remove("on")); // left the window
   addEventListener("blur", () => blob.classList.remove("on", "down"));
+}
+
+// =====================================================================
+// TUNING (only with ?tune on the end of the home page's address, or on a page that sets
+// window.TUNE before this script): a panel of sliders for how the projects divide off onto the
+// ring (BUD, near the CAROUSEL section), so the feel can be tried out live on a real phone. Each
+// slider changes the value straight away; Replay folds the ring away and brings it out again.
+// Not part of the finished site.
+// =====================================================================
+if (carousel && (window.TUNE || /[?&]tune\b/.test(location.search))) {
+  const SLIDERS = [
+    // [key in BUD, label, min, max, step, how to show the value]
+    ["dur", "Duration", 400, 2400, 50, (v) => v + " ms"],
+    ["edge", "Bulge", 0.3, 1.6, 0.05, (v) => v.toFixed(2)],
+    ["swell", "Bud grows for", 0.1, 0.7, 0.01, (v) => Math.round(v * 100) + "%"],
+    ["go", "Lets go at", 0, 0.6, 0.01, (v) => Math.round(v * 100) + "%"],
+    ["bounce", "Bounce", 0, 3, 0.1, (v) => v.toFixed(1)],
+    ["snap", "Strand snaps at", 0.3, 0.95, 0.01, (v) => Math.round(v * 100) + "%"],
+  ];
+  const box = document.createElement("div");
+  box.className = "tune";
+  box.setAttribute("aria-label", "Tuning");
+  const inputs = {};
+  SLIDERS.forEach(([key, name, min, max, stepBy, show]) => {
+    const row = document.createElement("label");
+    const title = document.createElement("span");
+    title.textContent = name;
+    const input = Object.assign(document.createElement("input"), { type: "range", min, max, step: stepBy, value: BUD[key] });
+    const out = document.createElement("output");
+    out.textContent = show(BUD[key]);
+    input.addEventListener("input", () => { BUD[key] = +input.value; out.textContent = show(BUD[key]); });
+    inputs[key] = { input, out, show };
+    row.append(title, input, out);
+    box.appendChild(row);
+  });
+  const btns = document.createElement("div");
+  btns.className = "tune-btns";
+  btns.innerHTML = '<button type="button" data-act="reset">Reset</button><button type="button" data-act="replay">Replay</button>';
+  box.appendChild(btns);
+  document.body.appendChild(box);
+
+  // fold the ring away (if it's out) and bring it out again
+  const replay = () => {
+    if (ex.on) return;
+    if (docked >= 0) { undock(false); setTimeout(openRing, 1000); } // (once it has folded all the way in)
+    else openRing();
+  };
+  const reset = () => {
+    Object.assign(BUD, BUD_DEFAULT);
+    Object.entries(inputs).forEach(([key, r]) => { r.input.value = BUD[key]; r.out.textContent = r.show(BUD[key]); });
+  };
+  // Presses on the panel are its own: the page mustn't take them for a tap away from the ring
+  // (letting the project go) or a swipe (turning it). Listening on the window in the capture phase
+  // hears them before anything else does, and stops them going further. (Dragging a slider still
+  // works: that's the browser's own doing, not a listener's.)
+  ["pointerdown", "pointerup", "click"].forEach((type) => addEventListener(type, (e) => {
+    if (!(e.target instanceof Element) || !box.contains(e.target)) return;
+    e.stopPropagation();
+    if (type !== "click") return;
+    const act = e.target.closest("[data-act]");
+    if (act && act.dataset.act === "replay") replay();
+    if (act && act.dataset.act === "reset") reset();
+  }, true));
 }
