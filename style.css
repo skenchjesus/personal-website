@@ -778,7 +778,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 
 /* a project's page: the header sits at the top like the home page's, so the panel lands in the same
    place as it does there */
-.case-page .name-row.on-page { position: absolute; top: 0; left: 0; right: 0; }
+.case-page .name-row.on-page { position: fixed; top: 0; left: 0; right: 0; }
 /* ...and the orb in the corner melts away while the panel covers its spot (script.js) */
 .orb-wrap.is-covered .orb,
 .orb-wrap.is-covered .orb-tip { visibility: hidden; }
@@ -818,9 +818,9 @@ html.case-open::-webkit-scrollbar { display: none; }
   overflow-x: clip;
 }
 
-/* Name sits in a banner across the top, centered */
+/* Name sits in a banner across the top (fixed: it stays up there when an unfolded project scrolls) */
 .landing-banner {
-  position: absolute;
+  position: fixed;
   top: 0;
   left: 0;
   right: 0;
@@ -905,8 +905,46 @@ html.case-open::-webkit-scrollbar { display: none; }
 /* ---------- Header: your name on the left, the pages on the right ---------- */
 .name-row { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; }
 /* inner pages: the same full-width header as the home page (it sits above the text column) */
-.name-row.on-page { margin-top: 0.8375rem; padding: 0 1.5rem; }
+.name-row.on-page { padding: 0.8375rem 1.5rem 0; } /* (padding, not margin: it stays with the header when
+                                                       it sticks to the top, see "The header stays put") */
 .name-row.on-page .masthead { margin-top: 0; font-size: 1.0125rem; letter-spacing: -0.015em; }
+
+/* ---------- The header stays put: it's always there at the top as you scroll ----------
+   On the reading pages it's "sticky": it sits in the page like anything else, and once the page
+   scrolls it stops at the top (top: 0) instead of going up with the rest. On a project's page and
+   on the home page it's fixed to the top (it's lifted out of the page there anyway, see above).
+   It has no background: the page scrolls up underneath it, and its "difference" blending (see
+   "Text the ink can pass under") keeps it readable over whatever is there, so your name and the
+   links come out white over the black panel, as they do over the ink. */
+.name-row.on-page { position: sticky; top: 0; }
+/* ...except on a phone, where script.js tucks it up out of sight while you scroll down to read
+   (.is-tucked), and lets it slide back down when you scroll up. "translate" moves it without
+   changing the page's layout, so nothing under it jumps. */
+.landing-banner,
+.name-row.on-page { transition: translate 0.35s var(--ease); }
+.landing-banner.is-tucked,
+.name-row.on-page.is-tucked { translate: 0 calc(-100% - 8px); }
+/* When it comes back partway down the page, a bar of the page's color comes with it (.is-on), so it
+   doesn't sit on top of the words or pictures there. It's under the header (51) and the orbs' ink
+   (49), above the page; script.js sets its height to the header's. At the top of the page it fades
+   away, and the header sits on the page as usual. */
+.head-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 48;
+  background: var(--bg);
+  pointer-events: none;
+  opacity: 0;
+  transition: translate 0.35s var(--ease), opacity 0.2s;
+}
+.head-bar.is-on { opacity: 1; }
+.head-bar.is-tucked { translate: 0 calc(-100% - 8px); }
+/* (the home page, with a project unfolded: over that, z-index 55, and the header over both) */
+.case-open .head-bar { z-index: 56; }
+/* (the home page: above an unfolded project, which is at z-index 55) */
+.case-open .landing-banner { z-index: 57; }
 .masthead { font-family: inherit; }
 
 /* Your name is the way home on every other page (.masthead). On the home page it's just your name
@@ -1065,7 +1103,6 @@ html.case-open::-webkit-scrollbar { display: none; }
   mix-blend-mode: difference;
   z-index: 51;
 }
-.name-row.on-page,
 .site-footer { position: relative; }
 .landing-banner,
 .name-row.on-page,

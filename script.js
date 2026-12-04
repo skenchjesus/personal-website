@@ -884,6 +884,54 @@ const MENU = [
   row.appendChild(nav);
 })();
 
+// On a phone (or any narrow screen, where the text runs the full width and would pass right under
+// the header's links), the header slides up out of the way while you scroll down to read, and comes
+// straight back as soon as you scroll up, which is usually when you're looking for it. It's always
+// there at the top of the page. (On wider screens it just stays: the text column passes between your
+// name and the links there.)
+// When it comes back down partway down the page, a bar of the page's color comes down with it, so it
+// doesn't land on top of the words or pictures there. (A separate layer under the header: the
+// header's "difference" blending would turn a background of its own into a negative.) Up at the top
+// of the page there's no bar: the header sits on the page as usual.
+(function headerOnScroll() {
+  const head = document.querySelector(".landing-banner") || document.querySelector(".name-row.on-page");
+  if (!head) return;
+  const narrow = matchMedia("(max-width: 960px)"); // (below about this width, the text meets the links)
+  const bar = document.createElement("div");
+  bar.className = "head-bar";
+  bar.setAttribute("aria-hidden", "true");
+  document.body.appendChild(bar);
+  // (as tall as the header, and a little more, so the links aren't right on its edge)
+  const fit = () => { bar.style.height = head.offsetHeight + 12 + "px"; };
+  fit();
+  addEventListener("resize", fit);
+  let lastY = scrollY;
+  const tuck = (on) => {
+    head.classList.toggle("is-tucked", on);
+    bar.classList.toggle("is-tucked", on); // (the bar slides with it)
+  };
+  addEventListener("scroll", () => {
+    const y = scrollY;
+    const dy = y - lastY;
+    if (!narrow.matches || y < 60) {            // (wide, or at the top: shown, with no bar)
+      tuck(false);
+      bar.classList.remove("is-on");
+      lastY = y;
+      return;
+    }
+    if (Math.abs(dy) < 8) return;                // (ignore tiny wobbles: they add up until they count)
+    if (y + innerHeight >= document.documentElement.scrollHeight - 2) { lastY = y; return; } // (the bounce
+                                                 //  at the very bottom of the page on a phone isn't a scroll up)
+    if (dy < 0 && !bar.classList.contains("is-on")) { fit(); bar.classList.add("is-on"); } // coming back
+                                                 //  down partway down the page: with its bar
+    tuck(dy > 0);
+    lastY = y;
+  }, { passive: true });
+  narrow.addEventListener("change", () => { if (!narrow.matches) { tuck(false); bar.classList.remove("is-on"); } });
+  // (tabbing to one of its links brings it back, so the keyboard never lands on something hidden)
+  head.addEventListener("focusin", () => tuck(false));
+})();
+
 // ----- Build the markup -----
 const wrap = document.createElement("nav");
 wrap.className = "orb-wrap";
