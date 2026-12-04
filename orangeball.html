@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.ico?v=3" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=3">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
-<link rel="stylesheet" href="style.css?v=20261332">
+<link rel="stylesheet" href="style.css?v=20261348">
 <script>try{localStorage.removeItem("theme");sessionStorage.removeItem("theme")}catch(e){}if(matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 </head>
 <!-- A project's own page (its card on projects.html and its orb both link here).
@@ -16,6 +16,8 @@
      underneath it. So keep the panel's name, line and summary the same as this project's entry in
      PROJECTS in script.js, and put the project's main picture or video in .panel-media in place of
      its words, e.g. <img src="images/orangeball.jpg" alt="Orangeball"> (and the same file in PROJECTS' image).
+     (Orangeball's panel shows a row of its posts' covers instead: script.js builds it from covers in
+     PROJECTS, here and on the home page.)
      Everything below is a placeholder: swap the text, and put <img src="images/..." alt="..."> inside
      each .photo. Set a box's shape with --r (width / height: 3/2 wide, 4/5 tall, 1 square).
      data-section keeps "projects" lit in the header. -->
@@ -27,8 +29,8 @@
   <div class="panel-media">Image or video of Orangeball</div>
   <div class="detail-card">
     <h1 class="d-title">Orangeball</h1>
-    <p class="d-meta">Your role &middot; 2026</p>
-    <p class="d-sum">Placeholder: one sentence about this project.</p>
+    <p class="d-meta">Graphic design &middot; 2026</p>
+    <p class="d-sum">NBA statistical analyses, presented through editorial design.</p>
     <a class="d-link" href="#more"><span>view project</span> <span class="arrow">&rarr;</span></a>
   </div>
 </section>
@@ -44,6 +46,36 @@
       <section class="block">
         <span class="label">The idea</span>
         <p>Placeholder: what problem this solves, who it's for, and why you wanted to make it.</p>
+      </section>
+
+      <!-- The posts: a shelf of covers, each with the rest of its slides stacked behind it. A tap
+           opens a post to read through its slides (swipe, the arrow keys, or tap the right or left
+           side of a slide). Until the pictures are in, data-slides="8" says how many slides to fake.
+           With the real ones, put the cover's picture in .photo, the other slides in a <template>
+           (the browser doesn't load what's in a template until the post is opened), and drop
+           data-slides. script.js counts the slides itself:
+           <figure class="issue">
+             <div class="stack"><div class="photo"><img src="images/orangeball/jokic/1.jpg" alt="Jokic, the passer: cover"></div></div>
+             <figcaption>Jokic, the passer</figcaption>
+             <template>
+               <img src="images/orangeball/jokic/2.jpg" alt="">
+               <img src="images/orangeball/jokic/3.jpg" alt="">
+             </template>
+           </figure>
+           The first covers also show in the black panel at the top: list them in covers in PROJECTS
+           in script.js.
+           Square posts: put style="--r: 1" on .shelf. -->
+      <section class="block">
+        <span class="label">The posts</span>
+        <p>Placeholder: a line on the series. Each post is a carousel, so open one to read it slide by slide.</p>
+        <div class="shelf">
+          <figure class="issue" data-slides="8"><div class="stack"><div class="photo">Post 01</div></div><figcaption>Post title</figcaption></figure>
+          <figure class="issue" data-slides="6"><div class="stack"><div class="photo">Post 02</div></div><figcaption>Post title</figcaption></figure>
+          <figure class="issue" data-slides="10"><div class="stack"><div class="photo">Post 03</div></div><figcaption>Post title</figcaption></figure>
+          <figure class="issue" data-slides="7"><div class="stack"><div class="photo">Post 04</div></div><figcaption>Post title</figcaption></figure>
+          <figure class="issue" data-slides="9"><div class="stack"><div class="photo">Post 05</div></div><figcaption>Post title</figcaption></figure>
+          <figure class="issue" data-slides="5"><div class="stack"><div class="photo">Post 06</div></div><figcaption>Post title</figcaption></figure>
+        </div>
       </section>
 
       <section class="block">
@@ -71,6 +103,6 @@
 
   <footer class="site-footer"><p class="now" data-now></p>&copy; <span data-year></span> Michael Ottiger</footer>
 </div>
-<script src="script.js?v=20261332"></script>
+<script src="script.js?v=20261348"></script>
 </body>
 </html>

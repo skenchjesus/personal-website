@@ -824,12 +824,15 @@ const smoothstep = (a, b, v) => {
 // Drag an orb onto the main orb (or tap it) and its details appear: meta and summary are the
 // placeholders to replace with the real thing. Each links to the project's own page.
 // image: a picture (or a short looping .mp4) that fills the expanded panel, e.g. "images/nibble.jpg".
+// covers: instead of one picture, a row of covers (see COVERS): a list of up to 3 files,
+//   e.g. ["images/orangeball/jokic/1.jpg", "images/orangeball/curry/1.jpg"], or just a number for that
+//   many placeholder covers until the pictures are in.
 const MAX_CELLS = 5;
 const PROJECTS = [
   { name: "Nibble", href: "nibble.html", meta: "Design & development \u00b7 2026", image: "",
     summary: "Placeholder: one sentence about what Nibble is and who it is for." },
-  { name: "Orangeball", href: "orangeball.html", meta: "Your role \u00b7 2026", image: "",
-    summary: "Placeholder: one sentence about this project." },
+  { name: "Orangeball", href: "orangeball.html", meta: "Graphic design \u00b7 2026", image: "", covers: 3,
+    summary: "NBA statistical analyses, presented through editorial design." },
   { name: "Moldable Objects", href: "moldable-objects.html", meta: "Your role \u00b7 2026", image: "",
     summary: "Placeholder: one sentence about this project." },
 ].slice(0, MAX_CELLS);
@@ -1646,8 +1649,11 @@ function fillCard(i) {
   dMeta.textContent = p.meta;
   dSum.textContent = p.summary;
   dLink.href = p.href;
-  // the panel's media: the project's image or video, or a placeholder saying what goes there
-  if (p.image && /\.(mp4|webm|mov)$/i.test(p.image)) {
+  // the panel's media: the project's covers, its image or video, or a placeholder saying what goes there
+  panelMedia.classList.remove("has-covers");
+  if (p.covers) {
+    buildCovers(panelMedia, p.covers, p.name);
+  } else if (p.image && /\.(mp4|webm|mov)$/i.test(p.image)) {
     const v = document.createElement("video");
     Object.assign(v, { src: p.image, muted: true, loop: true, autoplay: true, playsInline: true });
     panelMedia.replaceChildren(v);
@@ -1661,9 +1667,39 @@ function fillCard(i) {
   }
 }
 
+// =====================================================================
+// COVERS: a project can show a row of its covers in its panel instead of a single picture (covers in
+// PROJECTS). They sit still: the work is the interesting part, not the motion. How many fit, and how
+// big, is up to style.css (.covers): three while the panel is wide, the first alone on a phone.
+// =====================================================================
+function buildCovers(media, items, name) {
+  const list = (typeof items === "number" ? Array.from({ length: items }, (_, k) => k) : items).slice(0, 3);
+  const row = document.createElement("div");
+  row.className = "covers";
+  // (one picture as far as a screen reader is concerned, rather than three nameless ones)
+  row.setAttribute("role", "img");
+  row.setAttribute("aria-label", "Covers of " + name + "'s posts");
+  list.forEach((item) => {
+    const cover = document.createElement("div");
+    cover.className = "cover";
+    if (typeof item === "string") {
+      const img = document.createElement("img");
+      Object.assign(img, { src: item, alt: "", decoding: "async" });
+      cover.appendChild(img);
+    } else {
+      cover.classList.add("is-mock"); // a placeholder, with its number
+      cover.dataset.n = String(item + 1).padStart(2, "0");
+    }
+    row.appendChild(cover);
+  });
+  media.replaceChildren(row);
+  media.classList.add("has-covers");
+}
+
 function undock(reopen) {
   if (docked < 0) return;
   collapse(true); // the whole card is fading away anyway, so no slide
+  ex.ringBack = false; // (let go while it was still folding: no ring to come back out)
   const h = held[docked];
   h.tw = 0;
   h.tdock = 0;
@@ -1688,7 +1724,7 @@ function undock(reopen) {
 // EXPANDING: tap the docked orb and it swells into a rectangle that spans the screen
 // (the shader draws it, blended with the orb so it flows out of it), while the
 // project's details slide down to the bottom edge. Tap the panel to fold it back.
-const ex = { t: 0, on: false }; // t = progress 0..1 (eased in the frame loop)
+const ex = { t: 0, on: false, gather: false, ringBack: false }; // t = progress 0..1 (eased in the frame loop); gather: see expand; ringBack: see collapse
 const canExpand = !!field.gl;   // needs the shader; without WebGL a tap just releases the project
 
 // The card moves between two layouts (under the orb / along the panel's bottom edge). Measure
@@ -1709,25 +1745,37 @@ function slideCard(before) {
   a.onfinish = a.oncancel = () => dCard.classList.remove("flip");
 }
 
+// Opening goes in two steps. First the orbs on the ring gather back into the main orb; only once
+// they're all inside does the panel swell out of it (openPanel, called from the frame loop as soon
+// as they're in). With no ring out, the panel opens straight away.
+const GATHERED = 0.05; // how far out (0..1) the orbs may still be when the panel starts: inside the main orb
+const gathered = () => ring < GATHERED && side < GATHERED && kOut.every((k) => k < GATHERED);
 function expand() {
   if (docked < 0 || ex.on || !canExpand) return;
-  const before = dCard.getBoundingClientRect();
   ex.on = true;
+  ex.gather = true; // (ex.on: it's opening. ex.gather: but the panel is still waiting for the orbs.)
+  ex.ringBack = false; // (tapped again while it was folding: the ring stays in)
+  orb.setAttribute("aria-label", "Close " + PROJECTS[docked].name);
+  carouselIn(); // the side orbs come home first
+  if (caseEl) loadCase(PROJECTS[docked].href); // (start fetching the rest of the page now)
+  syncHint();
+  if (gathered()) openPanel();
+  else wake();
+}
+function openPanel() {
+  ex.gather = false;
+  const before = dCard.getBoundingClientRect();
   wrap.classList.add("is-expanded");
   // A touch tap is followed by a synthetic click on whatever is under the finger. Keep the
   // new panel inert for a moment so that click can't land on it and fold it straight back.
   wrap.classList.add("is-settling");
   clearTimeout(ex.settle);
   ex.settle = setTimeout(() => wrap.classList.remove("is-settling"), 450);
-  orb.setAttribute("aria-label", "Close " + PROJECTS[docked].name);
-  carouselIn(); // the side orbs fold away while it opens
   fitMedia();
   slideCard(before);
-  syncHint();
   wake();
   // once it has settled, it becomes the top of the project's page (see UNFOLDING below)
   if (caseEl) {
-    loadCase(PROJECTS[docked].href); // (start fetching the rest of the page now)
     clearTimeout(unf.openTimer);
     unf.openTimer = setTimeout(unfold, reduceMotion ? 60 : UNFOLD_AFTER);
   }
@@ -1743,6 +1791,15 @@ function collapse(skipSlide) {
   if (!ex.on) return;
   clearTimeout(unf.openTimer);
   unf.down = false;
+  if (ex.gather) {
+    // tapped again while the orbs were still gathering: the panel never started, so they just go back out
+    ex.on = ex.gather = false;
+    if (docked >= 0) orb.setAttribute("aria-label", "Open " + PROJECTS[docked].name);
+    if (docked >= 0 && !skipSlide) carouselOut(0);
+    syncHint();
+    wake();
+    return;
+  }
   if (unf.on) {
     // scrolled down into the project: back up to the top first (this runs again once it's there)
     if (!skipSlide && scrollY > 1 && !unf.folding) { foldCase(); return; }
@@ -1753,7 +1810,9 @@ function collapse(skipSlide) {
   wrap.classList.remove("is-expanded");
   if (docked >= 0) orb.setAttribute("aria-label", "Open " + PROJECTS[docked].name);
   if (!skipSlide) slideCard(before);
-  if (docked >= 0 && !skipSlide) carouselOut(350); // ...and come back out once it has folded
+  // ...and the ring comes back out once the panel has folded all the way into the orb (the frame
+  // loop watches for that), the same two steps as opening, the other way round
+  ex.ringBack = docked >= 0 && !skipSlide;
   syncHint();
   wake();
 }
@@ -2002,6 +2061,9 @@ if (pageHero) {
   blobScale = 0; // (the orb starts out melted away: the panel covers its corner when the page opens)
   const media = pageHero.querySelector(".panel-media");
   const card = pageHero.querySelector(".detail-card");
+  // a project with covers gets the same covers here as in its panel on the home page
+  const proj = PROJECTS.find((p) => p.href === here);
+  if (media && proj && proj.covers) buildCovers(media, proj.covers, proj.name);
   if (media && card) {
     const fit = () => { media.style.bottom = Math.round(26 + card.offsetHeight + 28) + "px"; };
     fit();
@@ -2499,7 +2561,9 @@ function frame(now) {
 
   // the panel grows out of the orb: progress eases in and out, and the orb itself
   // is absorbed into it once the rectangle has taken over
-  ex.t = clamp01(ex.t + (ex.on ? 1 : -1) * (reduceMotion ? 1 : dt / (ex.on ? 0.85 : 0.7)));
+  // (while the orbs are still gathering, it waits: see expand)
+  const opening = ex.on && !ex.gather;
+  ex.t = clamp01(ex.t + (opening ? 1 : -1) * (reduceMotion ? 1 : dt / (opening ? 0.85 : 0.7)));
   const e = easeInOut(ex.t);
   // --- standby (see STANDBY above) ---
   const nowS = now / 1000;
@@ -2898,6 +2962,13 @@ function frame(now) {
     wrap.classList.add("is-informed");
     if (!ex.on) carouselOut(60); // ...and then the neighbours come out to either side
   }
+  // opening: once the orbs are all back inside the main orb, the panel swells out of it (see expand)
+  if (ex.gather && ex.on && gathered()) openPanel();
+  // closing: once the panel has folded all the way back into the orb, the ring comes out (see collapse)
+  if (ex.ringBack && !ex.on && ex.t === 0) {
+    ex.ringBack = false;
+    carouselOut(0);
+  }
 
   // --- intro: the falling drop (uses the drop slots) ---
   if (introT < 0.95) {
@@ -3235,7 +3306,10 @@ applyTheme(theme);
 // =====================================================================
 // (wirePhotos() sets up the photos in part of the page: the whole page when it loads, and a project's
 // details when they're loaded in under its panel on the home page. One lightbox serves them all.)
-let lbox = null; // the open lightbox: { box, ph, cap, back, ui, shots, i }
+// A post on a shelf (see "The posts" in style.css) opens in the same lightbox, as a reader: its cover
+// grows out of the shelf, and its slides sit in a strip behind it to drag, swipe or tap through.
+let lbox = null; // the open lightbox: { box, ph, cap, back, ui, shots, i, post }
+                 // (post, for a post: { track, k: the slide you're on, n: how many, title })
 const LB_EASE = "cubic-bezier(0.2, 0.9, 0.3, 1)";
 
 // the biggest box with the photo's shape that fits on screen (leaving room for the caption)
@@ -3251,6 +3325,16 @@ const lbSrc = (i) => lbox.shots[i].querySelector(".photo");
 function lbFill(i) {
   const shots = lbox.shots;
   lbox.i = i;
+  if (shots[i].classList.contains("issue")) {
+    // a post: all its slides side by side in a strip, the cover first
+    const track = document.createElement("div");
+    track.className = "lb-track";
+    track.append(...postSlides(shots[i]));
+    lbox.ph.replaceChildren(track);
+    lbox.post = { track, k: 0, n: track.children.length, title: postTitle(shots[i]) };
+    lbPostCap();
+    return;
+  }
   lbox.ph.replaceChildren(lbSrc(i).cloneNode(true));
   const cap = shots[i].querySelector("figcaption");
   // the caption, and where you are in the set ("3 / 8")
@@ -3261,27 +3345,30 @@ function lbFill(i) {
 function lbOpen(shots, i) {
   if (lbox) return;
   const src = shots[i].querySelector(".photo").getBoundingClientRect();
+  const post = shots[i].classList.contains("issue");
+  const what = post ? "slide" : "photo";
   const box = document.createElement("div");
-  box.className = "lightbox";
+  box.className = post ? "lightbox is-post" : "lightbox";
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-modal", "true");
-  box.setAttribute("aria-label", "Photo");
+  box.setAttribute("aria-label", post ? postTitle(shots[i]) || "Post" : "Photo");
   box.tabIndex = -1;
   box.innerHTML =
     '<div class="lb-back"></div><div class="lb-photo"></div>' +
     '<button class="lb-close lb-ctl" type="button">close</button>' +
     '<div class="lb-bar">' +
-    '<button class="lb-prev lb-ctl" type="button" aria-label="Previous photo">&larr;</button>' +
+    `<button class="lb-prev lb-ctl" type="button" aria-label="Previous ${what}">&larr;</button>` +
     '<p class="lb-cap" aria-live="polite"></p>' +
-    '<button class="lb-next lb-ctl" type="button" aria-label="Next photo">&rarr;</button>' +
+    `<button class="lb-next lb-ctl" type="button" aria-label="Next ${what}">&rarr;</button>` +
     "</div>";
   lbox = { box, ph: box.querySelector(".lb-photo"), cap: box.querySelector(".lb-cap"), back: box.querySelector(".lb-back"),
-    ui: [box.querySelector(".lb-bar"), box.querySelector(".lb-close")], shots, i };
+    ui: [box.querySelector(".lb-bar"), box.querySelector(".lb-close")], shots, i, post: null };
   box.querySelector(".lb-close").addEventListener("click", lbClose);
   box.querySelector(".lb-prev").addEventListener("click", () => lbStep(-1));
   box.querySelector(".lb-next").addEventListener("click", () => lbStep(1));
-  if (shots.length < 2) box.querySelectorAll(".lb-prev, .lb-next").forEach((b) => (b.hidden = true));
   lbFill(i);
+  // (a lone photo, or a post with only a cover, has nowhere to step to)
+  if (post ? lbox.post.n < 2 : shots.length < 2) box.querySelectorAll(".lb-prev, .lb-next").forEach((b) => (b.hidden = true));
   document.body.appendChild(box);
   const to = lbFit(src.width / src.height);
   Object.assign(lbox.ph.style, lbPx(to));
@@ -3301,6 +3388,15 @@ function lbClose() {
   const to = src.getBoundingClientRect();
   const now = ph.getBoundingClientRect();
   const radius = getComputedStyle(src).borderRadius;
+  // (a post closed partway through: its cover fades back in over the slide on the way home, so it
+  // lands as the cover it left from)
+  if (lbox.post && lbox.post.k > 0) {
+    const cover = src.cloneNode(true);
+    cover.style.visibility = "";
+    cover.classList.add("lb-cover");
+    ph.appendChild(cover);
+    cover.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, easing: "ease-out", fill: "forwards" });
+  }
   const a = ph.animate([{ ...lbPx(now), borderRadius: "18px" }, { ...lbPx(to), borderRadius: radius }], { duration: 560, easing: LB_EASE, fill: "forwards" });
   back.animate([{ opacity: 0.96 }, { opacity: 0 }], { duration: 380, easing: "ease-in", fill: "forwards" });
   ui.forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" }));
@@ -3315,6 +3411,7 @@ function lbClose() {
 // next / previous: the photo melts into the next one's shape while it fades through
 function lbStep(d) {
   if (!lbox || lbox.closing) return;
+  if (lbox.post) { lbTurn(lbox.post.k + d); return; } // (a post turns its own slides instead)
   const shots = lbox.shots;
   const n = (lbox.i + d + shots.length) % shots.length;
   const r = shots[n].querySelector(".photo").getBoundingClientRect();
@@ -3327,8 +3424,68 @@ function lbStep(d) {
   lbox.ph.animate([{ ...lbPx(now), opacity: 0.2 }, { ...lbPx(to), opacity: 1 }], { duration: 520, easing: LB_EASE });
 }
 
+// ----- posts -----
+// A post's slides: its cover, then the pictures in its <template> (a template's insides aren't part
+// of the page, so the browser doesn't load them until they're copied out here). Until the pictures
+// are in, data-slides="8" fakes that many, alternating in shade so you can see them go by.
+const postTitle = (issue) => (issue.querySelector(".issue-title") || issue.querySelector("figcaption") || {}).textContent || "";
+function postCount(issue) {
+  const tpl = issue.querySelector("template");
+  return tpl ? tpl.content.children.length + 1 : Math.max(1, parseInt(issue.dataset.slides, 10) || 1);
+}
+function postSlides(issue) {
+  const cover = issue.querySelector(".photo").cloneNode(true);
+  cover.style.visibility = "";
+  const tpl = issue.querySelector("template");
+  const rest = tpl
+    ? [...document.importNode(tpl.content, true).children].map((el) => {
+        if (el.classList.contains("photo")) return el;
+        const p = document.createElement("div"); // (a bare <img>: framed like the cover)
+        p.className = "photo";
+        p.appendChild(el);
+        return p;
+      })
+    : Array.from({ length: postCount(issue) - 1 }, (_, k) => {
+        const p = document.createElement("div");
+        p.className = "photo";
+        p.textContent = "Slide " + (k + 2);
+        if (k % 2 === 0) p.style.background = "color-mix(in srgb, var(--photo-fg) 22%, var(--photo-bg))";
+        return p;
+      });
+  const slides = [cover, ...rest];
+  slides.forEach((s) => s.querySelectorAll("img").forEach((img) => (img.draggable = false)));
+  return slides;
+}
+// the caption: the post's name and where you are in it ("3 / 8"); the arrows dim at the ends
+function lbPostCap() {
+  const { k, n, title } = lbox.post;
+  lbox.cap.textContent = [title, k + 1 + " / " + n].filter(Boolean).join("  ·  ");
+  lbox.box.querySelector(".lb-prev").setAttribute("aria-disabled", k === 0);
+  lbox.box.querySelector(".lb-next").setAttribute("aria-disabled", k === n - 1);
+}
+// turn to slide k (the strip slides along: see .lb-track). Asked to go past either end, it gives a
+// little nudge that way instead, so you can tell you're at the end and that it heard you.
+function lbTurn(k, dragged) {
+  const p = lbox.post;
+  const to = Math.max(0, Math.min(p.n - 1, k));
+  if (to === p.k && k !== p.k && !dragged && !reduceMotion) {
+    const at = -p.k * 100, d = k > p.k ? -1 : 1;
+    p.track.animate([{ transform: `translateX(${at}%)` }, { transform: `translateX(calc(${at}% + ${d * 22}px))` },
+      { transform: `translateX(${at}%)` }], { duration: 420, easing: "cubic-bezier(0.3, 0.7, 0.4, 1)" });
+  }
+  p.k = to;
+  p.track.style.transform = `translateX(${-to * 100}%)`;
+  lbPostCap();
+}
+// while a finger (or the mouse) drags it: the strip follows, a third as far past either end
+function lbDrag(dx) {
+  const p = lbox.post;
+  const past = (p.k === 0 && dx > 0) || (p.k === p.n - 1 && dx < 0);
+  p.track.style.transform = `translateX(calc(${-p.k * 100}% + ${past ? dx / 3 : dx}px))`;
+}
+
 function wirePhotos(scope) {
-  const items = [...scope.querySelectorAll(".shot, .project")];
+  const items = [...scope.querySelectorAll(".shot, .project, .issue")];
   if (items.length && !reduceMotion && "IntersectionObserver" in window) {
     root.classList.add("ink-reveal");
     const io = new IntersectionObserver((entries) => {
@@ -3354,20 +3511,84 @@ function wirePhotos(scope) {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); lbOpen(shots, i); }
     });
   });
+
+  // the posts on a shelf: each caption gets its slide count, and a tap opens the post to read
+  const issues = [...scope.querySelectorAll(".issue")];
+  issues.forEach((issue, i) => {
+    const n = postCount(issue);
+    const cap = issue.querySelector("figcaption");
+    if (cap && !cap.querySelector(".issue-count")) {
+      const title = document.createElement("span");
+      title.className = "issue-title";
+      title.append(...cap.childNodes);
+      const count = document.createElement("span");
+      count.className = "issue-count";
+      count.textContent = n + (n === 1 ? " slide" : " slides");
+      cap.append(title, count);
+    }
+    issue.tabIndex = 0;
+    issue.setAttribute("role", "button");
+    issue.setAttribute("aria-label", "Read " + (postTitle(issue) || "post") + ", " + n + (n === 1 ? " slide" : " slides"));
+    issue.addEventListener("click", () => lbOpen(issues, i));
+    issue.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); lbOpen(issues, i); }
+    });
+  });
 }
 wirePhotos(document);
 
-// a tap closes it, a sideways swipe steps through
+// a tap closes it, a sideways swipe steps through. A post is read more like a book: its slides
+// follow your finger as you drag, and a tap on the slide turns the page (the left third goes back,
+// the rest goes on), so only a tap beside it closes it.
 {
   let down = null;
   addEventListener("pointerdown", (e) => {
     // (the buttons handle their own clicks)
-    if (lbox && lbox.box.contains(e.target) && !e.target.closest(".lb-ctl")) down = { x: e.clientX, y: e.clientY };
+    if (lbox && lbox.box.contains(e.target) && !e.target.closest(".lb-ctl"))
+      down = { id: e.pointerId, x: e.clientX, y: e.clientY, drag: false, onSlide: !!e.target.closest(".lb-photo"),
+               trail: [{ x: e.clientX, t: performance.now() }] };
+  });
+  addEventListener("pointermove", (e) => {
+    if (!lbox || !lbox.post || lbox.closing || !down || e.pointerId !== down.id) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    // (where it's been over the last tenth of a second, to tell how fast it's going when it's let go)
+    const now = performance.now();
+    down.trail.push({ x: e.clientX, t: now });
+    while (down.trail.length > 2 && now - down.trail[0].t > 100) down.trail.shift();
+    // (it only counts as a drag once it's clearly sideways, so a wobbly tap still turns the page)
+    if (!down.drag && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+      down.drag = true;
+      lbox.box.classList.add("is-dragging");
+    }
+    if (down.drag) lbDrag(dx);
+  });
+  addEventListener("pointercancel", () => {
+    if (lbox && lbox.post && down && down.drag) { lbox.box.classList.remove("is-dragging"); lbTurn(lbox.post.k, true); }
+    down = null;
   });
   addEventListener("pointerup", (e) => {
-    if (!lbox || !down) return;
+    if (!lbox || !down || e.pointerId !== down.id) return;
     const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    const d = down;
     down = null;
+    if (lbox.post) {
+      if (lbox.closing) return;
+      if (d.drag) {
+        // let go: on to the next slide if it was dragged far enough (a fifth of the way, or 60px),
+        // or flicked (still moving faster than 0.4px a millisecond, the way it was dragged);
+        // otherwise it springs back
+        lbox.box.classList.remove("is-dragging");
+        const far = Math.min(60, lbox.ph.clientWidth / 5);
+        const a = d.trail[0], v = (e.clientX - a.x) / Math.max(1, performance.now() - a.t);
+        const flick = Math.abs(dx) > 20 && Math.abs(v) > 0.4 && Math.sign(v) === Math.sign(dx);
+        lbTurn(lbox.post.k + (dx < -far || (flick && dx < 0) ? 1 : dx > far || (flick && dx > 0) ? -1 : 0), true);
+      } else if (Math.hypot(dx, dy) < 10) {
+        const r = lbox.ph.getBoundingClientRect();
+        if (d.onSlide) lbStep(e.clientX < r.left + r.width / 3 ? -1 : 1);
+        else lbClose();
+      }
+      return;
+    }
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) lbStep(dx < 0 ? 1 : -1);
     else if (Math.hypot(dx, dy) < 10) lbClose();
   });
