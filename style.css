@@ -207,6 +207,27 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .project .photo { margin: 1.5rem 0 0; transition: transform 0.6s var(--ease); }
 .project:hover .photo { transform: scale(1.015); }
 
+/* A fan of covers in a project's box: the panel's color (--accent: black, or pale in dark mode, the
+   same as the panel at the top of the project's page), and three prints on it, the one in the middle
+   (the last) a little bigger and on top. Each starts centered (left/top 50%, pulled back half its own
+   size by translate) and the outer two are pushed out to the sides and turned. Percentages in
+   translate are of the print's own size, so the spread grows and shrinks with the box. */
+.photo.fan { background: var(--accent); }
+.photo.fan img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  border-radius: 4px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+  translate: -50% -50%;
+}
+.photo.fan img:nth-child(1) { translate: -138% -47%; rotate: -7deg; }
+.photo.fan img:nth-child(2) { translate: 38% -47%; rotate: 7deg; }
+.photo.fan img:nth-child(3) { width: 34%; }
+
 /* ---------- Screenshots on a project's page ----------
    Each one is a photo in its own shape with a caption. As you scroll to it, it spreads in like a
    drop of ink: a small round drop that opens out into the rounded rectangle (script.js adds .in).
@@ -998,11 +1019,14 @@ html.case-open::-webkit-scrollbar { display: none; }
   display: none;
   pointer-events: none;
 }
+/* "view project", carried by the drop of ink: script.js puts its middle (translate -50%) where the
+   drop is */
 .card-label {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  white-space: nowrap;
   color: var(--on-ink);
   font-size: var(--caps-lg);
   font-weight: 500;
@@ -1023,6 +1047,42 @@ html.case-open::-webkit-scrollbar { display: none; }
   max-width: none;
   color: var(--muted);
 }
+/* The light/dark switch: a dot of ink in the bottom-left, no words (script.js: "Light / dark mode").
+   It's as tall as the clock's capitals (0.72em of its font size, so it grows and shrinks with the
+   text) and sits on the clock's baseline: in a corner of its own on the home page, a word's space
+   before the time on the other pages. The color is the clock's own (currentColor); pointed at, it
+   turns orange like every link. Its invisible ::before reaches 9px further out on every side, so
+   it's easy to hit for all that it's tiny. */
+.theme-dot {
+  position: relative;
+  display: inline-block;
+  width: 0.72em;
+  height: 0.72em;
+  margin: 0 0.75em 0 0;
+  padding: 0;
+  border: 0;
+  /* Buttons don't take on the text around them by themselves: browsers give them their own ~13px font
+     and black ink. So without these two lines the 0.72em above would measure the wrong letters, and
+     currentColor below would be black, which the clock's "difference" blending turns invisible. */
+  font: inherit;
+  color: inherit;
+  vertical-align: baseline;
+  background: currentColor;
+  border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%;
+  animation: blob-morph 7s ease-in-out infinite;
+  cursor: pointer;
+  transition: background-color 0.2s, scale 0.3s var(--ease);
+}
+/* an invisible ring around it that also counts as the button, so it's easier to hit than it looks
+   (wider on touch screens: a fingertip needs about 40px) */
+.theme-dot::before { content: ""; position: absolute; inset: -9px; }
+@media (pointer: coarse) { .theme-dot::before { inset: -16px; } }
+/* (hover only where there's a mouse: on a phone a tap would leave it stuck big and orange) */
+@media (hover: hover) {
+  .theme-dot:hover { background: var(--hot); scale: 1.5; }
+}
+.theme-dot:active { scale: 0.85; }
+
 .landing .now {
   position: fixed;
   bottom: 1.25rem; /* the bottom-right corner (the pages have the top-right) */
@@ -1031,6 +1091,8 @@ html.case-open::-webkit-scrollbar { display: none; }
   text-align: right;
   z-index: 1;
 }
+/* the light/dark dot's own line: the same as the clock's, in the opposite corner, under your name */
+.landing .theme-corner { right: auto; left: 1.5rem; }
 
 /* ---------- Header: your name on the left, the pages on the right ---------- */
 .name-row { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; }
@@ -1302,6 +1364,12 @@ html.case-open::-webkit-scrollbar { display: none; }
 }
 /* over anything clickable it swells a little, and it squishes while pressed */
 .cursor-blob.over-link i { width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; }
+/* over a project's picture the drop of ink carrying "view project" is the cursor (script.js: PROJECT
+   CARD HOVER), so the blob steps aside rather than sit on top of the words */
+.card-drop .cursor-blob { opacity: 0; }
+/* the light/dark dot is smaller than the blob, which would cover it whole: so the blob steps aside
+   there too, and the dot itself swells orange where the cursor was */
+:root:has(.theme-dot:hover) .cursor-blob { opacity: 0; }
 .cursor-blob.down i { scale: 0.7; }
 @keyframes blob-morph {
   0%, 100% { border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%; }
@@ -1355,3 +1423,7 @@ html.case-open::-webkit-scrollbar { display: none; }
   cursor: pointer;
 }
 .tune button[data-act="replay"] { background: var(--fg); color: var(--bg); }
+/* Split / Dart: the one that's on is filled in */
+.tune-pick { display: flex; gap: 8px; margin-bottom: 4px; }
+.tune-pick button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.tune-rows { display: grid; gap: 4px; }

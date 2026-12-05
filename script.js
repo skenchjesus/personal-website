@@ -58,7 +58,13 @@ document.querySelectorAll("[data-year]").forEach((el) => {
 });
 
 // ---------- "Now" line: what you're doing + your local time ----------
-const nowEls = document.querySelectorAll("[data-now]");
+// The words go in a span of their own, so rewriting them every second leaves the light/dark dot
+// after them alone (see "Light / dark mode").
+const nowEls = [...document.querySelectorAll("[data-now]")].map((el) => {
+  const words = document.createElement("span");
+  el.prepend(words);
+  return words;
+});
 function updateNow() {
   let time = "";
   try {
@@ -80,10 +86,13 @@ setInterval(updateNow, 1000);
 
 // ---------- Light / dark mode ----------
 // Dark mode flips the page to black and the ink to white (see the CSS variables).
-// The site simply matches the visitor's system setting, and follows it live if it
-// changes (say, a phone switching to dark at sunset).
+// The site matches the visitor's system setting, and follows it live if it changes (say, a phone
+// switching to dark at sunset). The tiny dot at the end of the clock line flips it by hand. That
+// choice is kept for the visit (sessionStorage: this tab, from page to page; the little script at the
+// top of each page reads it back before anything is drawn, so there's no flash of the other theme),
+// until the system setting itself changes, which then wins again.
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
-let theme = darkQuery.matches ? "dark" : "light";
+let theme = root.dataset.theme === "dark" ? "dark" : "light"; // (what the top of the page chose)
 root.dataset.theme = theme;
 
 const inkCanvases = []; // every ink canvas, so a theme change can recolor them
@@ -96,14 +105,42 @@ function readInkColor() {
   }
 }
 
-function applyTheme(next) {
+// The switch: a dot in the bottom-left, no words (a screen reader hears its label). One per clock:
+// - on the home page the clock has the bottom-right corner, so the dot gets a line of its own in the
+//   other corner: a copy of the clock's line with no words in it. Because it's the same kind of line
+//   (same font size, same height, same distance from the bottom), the dot lands on exactly the same
+//   baseline as the time, with no measuring.
+// - on the other pages the clock is down in the footer on the left, and the dot leads it.
+const themeDots = [...document.querySelectorAll("[data-now]")].map((el) => {
+  const dot = document.createElement("button");
+  dot.type = "button";
+  dot.className = "theme-dot";
+  dot.addEventListener("click", () => applyTheme(theme === "dark" ? "light" : "dark", true));
+  if (el.closest(".landing")) {
+    const corner = document.createElement("p");
+    corner.className = "now theme-corner";
+    corner.append(dot);
+    el.after(corner);
+  } else {
+    el.prepend(dot);
+  }
+  return dot;
+});
+
+// save: true when it was the dot (keep the choice for the visit), not the system
+function applyTheme(next, save) {
   theme = next;
   root.dataset.theme = next;
+  if (save) { try { sessionStorage.setItem("theme", next); } catch (e) {} }
+  themeDots.forEach((d) => d.setAttribute("aria-label", `Switch to ${next === "dark" ? "light" : "dark"} mode`));
   readInkColor();
   inkCanvases.forEach((c) => c.setInk(INK_RGB));
 }
-// the system switched between light and dark: follow it
-darkQuery.addEventListener("change", (e) => applyTheme(e.matches ? "dark" : "light"));
+// the system switched between light and dark: follow it, and forget the dot's choice
+darkQuery.addEventListener("change", (e) => {
+  try { sessionStorage.removeItem("theme"); } catch (err) {}
+  applyTheme(e.matches ? "dark" : "light", false);
+});
 
 // =====================================================================
 // INK, DRAWN ON THE GPU (WebGL)
@@ -812,8 +849,9 @@ const smoothstep = (a, b, v) => {
 
 // =====================================================================
 // THE ORB: a living, draggable navigation cell
-// Tap it and the pages bud off like cells dividing. Drag it to any of six
-// anchors. Built once here so every page shares it and remembers its spot.
+// Tap it and the projects are pushed out of it, easing into their places (or bud off
+// like cells dividing: see HOW THE ORBS COME OUT). Drag it to any of six anchors. Built once here
+// so every page shares it and remembers its spot.
 // =====================================================================
 // The orbs are your projects. Edit this list to add or rename them (up to 5 orbs).
 // Drag an orb onto the main orb (or tap it) and its details appear: meta and summary are the
@@ -1116,7 +1154,7 @@ const ORB_SIZE = inline ? 1 : 40 / 56;
 // On the home page the hint shares the bottom row with the clock (bottom right). If the window is
 // too narrow for the hint to sit centred there without running into the clock, it moves up a row.
 // The row is chosen for the longest hint, so it never jumps up or down while the words change.
-const clockEl = document.querySelector(".landing .now");
+const clockEl = document.querySelector(".landing .now[data-now]"); // (the clock, not the dot's line)
 function fitHintRow() {
   if (!clockEl) return;
   const probe = document.createElement("span"); // (an invisible copy of the hint, just to measure)
@@ -1463,8 +1501,47 @@ const wake = () => { busy = true; }; // go back to full frame rate (idle draws a
 // away): 1 = the original pace, 0.8 = 20% slower. The opening spread is separate (1600ms below).
 const GATHER_SPEED = 0.8;
 
+// HOW THE ORBS COME OUT: two ways, "dart" (the default) and "split".
+// - split: each orb buds off the main orb like a cell dividing. The main orb swells and bulges out on
+//   both sides first, then the buds let go and drift out on strands of ink. (Its settings are BUD,
+//   in the CAROUSEL section below.)
+// - dart: each orb is pushed out of the main orb, like something with weight: it starts from rest,
+//   picks up speed for a moment, then eases into its place without overshooting (the way a door on
+//   a good closer swings shut). It stretches along its path while it's quick and fills out as it
+//   slows. Going home, each orb is pulled back in slowly at first, then quicker and quicker, like a
+//   tape measure, until it's swallowed. No strand: the ink simply pinches off as it leaves, the way
+//   it melts back in when it returns.
+// Both work for the ring on the home page and for the small floating orb on the reading pages. Open
+// the home page with ?tune on the end of the address to switch between them and try the settings
+// (the choice then lasts the visit, so the reading pages use it too: see TUNING at the end).
+const DART = {
+  out: 520,     // ms to come out (the floating orb's are 25% longer, as GATHER_SPEED has it, both ways)
+  push: 5,      // how hard it's pushed: higher gets most of the way sooner and then creeps in (snappier);
+                // lower is more even from start to finish (calmer). Around 3 to 8 looks natural.
+  back: 380,    // ms to be pulled back in
+  stretch: 1.5, // how much it stretches along its path while it's fast (1 = the usual jelly)
+};
+const DART_DEFAULT = { ...DART };
+let orbMotion = "dart";
+try { if (sessionStorage.getItem("orbMotion") === "split") orbMotion = "split"; } catch (e) {}
+const darting = () => orbMotion === "dart";
+// The push: how far out an orb is (0 to 1) at time q (0 to 1) of the trip. It's the path of a
+// "critically damped" spring, the stiffest a spring can be without bouncing: 1 - (1 + kq)e^(-kq).
+// At q = 0 its speed is zero (no sudden launch), it peaks early (at q = 1/k) and then dies away
+// smoothly. The spring never quite gets there on its own, so dividing by its value at q = 1 makes
+// it land exactly on 1 when the time is up.
+function pushOut(q) {
+  const k = DART.push;
+  const s = (t) => 1 - (1 + k * t) * Math.exp(-k * t);
+  return s(q) / s(1);
+}
+
+// (Darting, they come out one after another, first to last, and go home in the opposite order:
+// the last one out is the first one back.)
 function startCells(open) {
-  cellAnim.forEach((c, i) => animCell(i, open, open ? 0 : ((N - 1 - i) * 45) / GATHER_SPEED));
+  cellAnim.forEach((c, i) => animCell(i, open, open
+    ? (darting() ? (i * 45) / GATHER_SPEED : 0)
+    : ((N - 1 - i) * 45) / GATHER_SPEED));
 }
 // one orb's trip out of the main orb (open) or back into it, starting after `delay` ms
 function animCell(i, open, delay, dur) {
@@ -1473,7 +1550,9 @@ function animCell(i, open, delay, dur) {
   c.to = open ? 1 : 0;
   c.opening = open;
   c.start = performance.now() + (reduceMotion ? 0 : delay || 0);
-  c.dur = reduceMotion ? 1 : dur || (open ? 1600 : 520 / GATHER_SPEED);
+  c.dur = reduceMotion ? 1 : dur || (darting()
+    ? (open ? DART.out : DART.back) / GATHER_SPEED
+    : (open ? 1600 : 520 / GATHER_SPEED));
   c.snapAt = 0; // when this orb's gum strand snapped (0 = not yet)
 }
 
@@ -1518,10 +1597,12 @@ const CARD_FADE = 200;      // ms the ring waits for the details to fade. The ca
 let ring = 0;               // how far out the ring is, 0..1 (eased in the frame loop)
 let ringFront = -1;         // the orb at the front, that takes over from the main orb (kept after letting go)
 // The orbs round the sides come out on their own clock: when the ring comes out from nothing they
-// divide off the main orb like the scattered orbs do (swell out of its edge, stretch a strand of
-// ink that snaps, overshoot a touch and settle) instead of sliding straight out.
+// leave the main orb the way the scattered orbs do (see HOW THE ORBS COME OUT: darting, or budding
+// off on a strand of ink that snaps) instead of sliding straight out.
 let side = 0;               // how far out the side orbs are (eased in the frame loop; a little over 1 while overshooting)
 let sideR = 0;              // ...and how big, 0..1
+let foldAt = -1;            // darting: when the side orbs started being pulled back in (-1 = they aren't)
+let foldFrom = 0;           // ...and from how far out
 // How dividing off onto the ring feels. (Open the home page with ?tune on the end of the address and a
 // panel of sliders appears for these, so they can be tried out live: see TUNING at the end.)
 const BUD = {
@@ -2624,9 +2705,11 @@ if (playIntro) {
 
 
 // =====================================================================
-// PROJECT CARD HOVER (projects page): hover a card and ink spreads out from
-// your pointer across its image, with droplets leading the edge, and a
-// "view project" label appears. Move away and it draws back.
+// PROJECT CARD HOVER (projects page): point at a card and a drop of ink wells
+// up under your pointer, just big enough to carry "view project", and follows
+// you around the picture, so the work stays in view around it. While it's
+// there it is the cursor (the little blob cursor steps aside). Move away and
+// it shrinks back to nothing.
 // =====================================================================
 const cards = [];
 document.querySelectorAll(".project .photo").forEach((photo) => {
@@ -2636,11 +2719,13 @@ document.querySelectorAll(".project .photo").forEach((photo) => {
     ink: null,
     canvas: null,
     label: null,
+    labelW: 0,
     data: new Float32Array(MAX_SHAPES * 4),
     reveal: 0,
     target: 0,
-    cx: 0,
-    cy: 0,
+    cx: 0, cy: 0, // where the pointer is, in the picture
+    dx: 0, dy: 0, // where the drop is: it follows the pointer, a moment behind
+    tx: 0, ty: 0, // a little blob trailing it further behind, which pulls the drop long as it moves
     w: 0,
     h: 0,
     seed: cards.length * 3.7,
@@ -2658,12 +2743,16 @@ document.querySelectorAll(".project .photo").forEach((photo) => {
   const measure = () => {
     card.w = photo.clientWidth;
     card.h = photo.clientHeight;
+    card.labelW = card.label.offsetWidth; // (the drop is sized to fit it)
     if (card.ink) card.ink.resize(card.w, card.h, Math.min(window.devicePixelRatio || 1, 2));
   };
   const toLocal = (e) => {
+    // (the card grows a touch while you point at it, so the on-screen box is scaled back to the
+    // picture's own size before the pointer is placed in it)
     const r = photo.getBoundingClientRect();
-    card.cx = Math.min(r.width, Math.max(0, e.clientX - r.left));
-    card.cy = Math.min(r.height, Math.max(0, e.clientY - r.top));
+    const s = card.w / r.width || 1;
+    card.cx = Math.min(card.w, Math.max(0, (e.clientX - r.left) * s));
+    card.cy = Math.min(card.h, Math.max(0, (e.clientY - r.top) * s));
   };
 
   card.link.addEventListener("pointerenter", (e) => {
@@ -2671,8 +2760,10 @@ document.querySelectorAll(".project .photo").forEach((photo) => {
     ensure();
     measure();
     toLocal(e);
+    if (card.reveal === 0) { card.dx = card.tx = card.cx; card.dy = card.ty = card.cy; } // (starts right here)
     card.target = 1;
     card.canvas.style.display = "block";
+    root.classList.add("card-drop"); // the drop is the cursor now (style.css hides the blob cursor)
     wake();
   });
   card.link.addEventListener("pointermove", (e) => {
@@ -2680,6 +2771,7 @@ document.querySelectorAll(".project .photo").forEach((photo) => {
   });
   card.link.addEventListener("pointerleave", () => {
     card.target = 0;
+    root.classList.remove("card-drop");
     wake();
   });
   card.measure = measure;
@@ -2691,30 +2783,43 @@ function updateCards(now, t, dt) {
   for (const c of cards) {
     if (!c.ink) continue;
     const before = c.reveal;
-    c.reveal += (c.target - c.reveal) * smooth(c.target ? 5.5 : 7);
+    c.reveal += (c.target - c.reveal) * smooth(c.target ? 7 : 9);
     if (Math.abs(c.target - c.reveal) < 0.002) c.reveal = c.target;
 
     if (c.reveal <= 0) {
       if (before > 0) { c.ink.clear(); c.canvas.style.display = "none"; c.label.style.opacity = "0"; }
       continue;
     }
-    // the ink front grows from the pointer until it covers the whole image
-    const ox = c.cx - c.w / 2;
-    const oy = c.cy - c.h / 2;
-    const rMax = Math.hypot(Math.max(c.cx, c.w - c.cx), Math.max(c.cy, c.h - c.cy)) + 40;
-    const R = c.reveal * rMax;
+    // How big: the label and a margin of ink round it. Where: under the pointer, but kept far
+    // enough in from the edges that the label is never cut off.
+    const full = c.labelW / 2 + 22;
+    const mx = Math.min(c.w / 2, c.labelW / 2 + 14), my = Math.min(c.h / 2, full * 0.75);
+    const gx = Math.min(c.w - mx, Math.max(mx, c.cx)), gy = Math.min(c.h - my, Math.max(my, c.cy));
+    // the drop follows quickly, the trailing blob more slowly, so a fast move pulls the ink long
+    c.dx += (gx - c.dx) * smooth(16);
+    c.dy += (gy - c.dy) * smooth(16);
+    c.tx += (c.dx - c.tx) * smooth(7);
+    c.ty += (c.dy - c.ty) * smooth(7);
+    const R = full * (1 - Math.pow(1 - c.reveal, 3)); // (swells fast, then settles)
+    // (the ink's shapes are placed from the middle of the picture, not its corner)
+    const ox = c.dx - c.w / 2, oy = c.dy - c.h / 2;
     c.data.fill(0);
     setShape(c.data, 0, ox, oy, R, c.seed + 1);
-    // droplets just ahead of the front, so the edge melts and bulges as it spreads
+    const lag = Math.hypot(c.tx - c.dx, c.ty - c.dy);
+    setShape(c.data, 1, c.tx - c.w / 2, c.ty - c.h / 2, R * 0.6 * Math.min(1, lag / R), c.seed + 2);
+    // droplets round the edge while it swells (and shrinks), so it wells up like ink rather than
+    // growing like a circle; once it's full they've merged into it
     const lead = Math.pow(Math.sin(Math.PI * Math.min(1, c.reveal)), 0.7);
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2 + c.seed + t * 0.18;
-      const dist = R + 8 + 14 * Math.sin(t * 0.9 + k * 1.7);
-      const r = (5 + 8 * hash1(k * 3.1 + c.seed)) * lead;
-      setShape(c.data, 1 + k, ox + Math.cos(a) * dist, oy + Math.sin(a) * dist, r, c.seed + 2 + k);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2 + c.seed + t * 0.18;
+      const dist = R + 4 + 8 * Math.sin(t * 0.9 + k * 1.7);
+      const r = (4 + 6 * hash1(k * 3.1 + c.seed)) * lead;
+      setShape(c.data, 2 + k, ox + Math.cos(a) * dist, oy + Math.sin(a) * dist, r, c.seed + 3 + k);
     }
     c.ink.draw(c.data, t);
-    c.label.style.opacity = smoothstep(0.7, 0.95, c.reveal).toFixed(3);
+    c.label.style.left = c.dx.toFixed(1) + "px";
+    c.label.style.top = c.dy.toFixed(1) + "px";
+    c.label.style.opacity = smoothstep(0.55, 0.9, c.reveal).toFixed(3);
   }
 }
 const cardsBusy = () => cards.some((c) => c.ink && (c.reveal > 0 || c.target > 0));
@@ -2844,8 +2949,15 @@ function frame(now) {
   // sides. Then it lets go and travels out to its place, stretching a strand of ink that snaps (see
   // the cells below), overshooting a touch and settling back.
   if (!carOn) budAt = -1;
-  const budQ = budAt >= 0 ? clamp01((now - budAt) / (reduceMotion ? 1 : BUD.dur)) : 1;
-  if (budQ < 1) {
+  const budQ = budAt >= 0 ? clamp01((now - budAt) / (reduceMotion ? 1 : darting() ? DART.out : BUD.dur)) : 1;
+  if (budQ < 1 && darting()) {
+    // darting out: pushed out from rest, quick for a moment, then easing into place (pushOut).
+    // Its size goes with how far out it is, just as on the way home (below).
+    side = pushOut(budQ);
+    const g = clamp01(side / 0.14);
+    sideR = Math.min(1, 0.35 + 0.65 * side) * g * g * (3 - 2 * g);
+    ringMoving = true;
+  } else if (budQ < 1) {
     const swell = smoothstep(0, BUD.swell, budQ);                    // 0..1: the bud growing on the edge
     const go = clamp01((budQ - BUD.go) / (1 - BUD.go));              // 0..1: the trip out
     const edge = clamp01((orbR * BUD.edge) / Math.max(1, carGap())); // (where the edge is, as a share of the trip)
@@ -2853,8 +2965,17 @@ function frame(now) {
     sideR = swell;
     ringMoving = true;
   } else {
-    side += (ringGoal - side) * smooth(ringGoal ? 5 : 7);
-    if (Math.abs(ringGoal - side) < 0.002) side = ringGoal;
+    if (darting() && ringGoal === 0 && side > 0.002) {
+      // darting home: pulled back in, slowly at first and then quicker and quicker (q squared), like a
+      // tape measure. (A shorter way back takes less time: half way out, it's back in half the time.)
+      if (foldAt < 0) { foldAt = now; foldFrom = side; }
+      const q = clamp01((now - foldAt) / (reduceMotion ? 1 : DART.back * Math.min(1, Math.max(0.3, foldFrom))));
+      side = q < 1 ? foldFrom * (1 - q * q) : 0;
+    } else {
+      foldAt = -1;
+      side += (ringGoal - side) * smooth(ringGoal ? 5 : 7);
+      if (Math.abs(ringGoal - side) < 0.002) side = ringGoal;
+    }
     if (side !== ringGoal) ringMoving = true;
     // (coming or going any other way, they keep most of their size while they travel, like the scattered orbs)
     const g = clamp01(side / 0.14);
@@ -3041,7 +3162,7 @@ function frame(now) {
       p = c.from;
     } else {
       const q = Math.min(1, (now - c.start) / c.dur);
-      p = c.from + (c.to - c.from) * (c.opening ? easeOutBack(q * q * (3 - 2 * q)) : easeInCubic(q));
+      p = c.from + (c.to - c.from) * (c.opening ? (darting() ? pushOut(q) : easeOutBack(q * q * (3 - 2 * q))) : easeInCubic(q));
     }
     if (now < c.start + c.dur) cellsMoving = true;
     c.p = p;
@@ -3058,7 +3179,9 @@ function frame(now) {
     // itself, the others divide off on their own clock (see `side`). The two can differ a little (the
     // side orbs overshoot), so when a turn brings a new one to the front it eases over, rather than jump.
     const kWant = i === ringFront ? ring : side;
-    kOut[i] += (kWant - kOut[i]) * smooth(18);
+    // (but a darting orb, flicked out or pulled home, follows exactly: easing would blunt the flick)
+    if (darting() && i !== ringFront && (budQ < 1 || foldAt >= 0)) kOut[i] = kWant;
+    else kOut[i] += (kWant - kOut[i]) * smooth(18);
     if (Math.abs(kWant - kOut[i]) < 0.001) kOut[i] = kWant;
     const kRing = kOut[i];
     // on the ring its size comes from how far back it is
@@ -3113,13 +3236,19 @@ function frame(now) {
         radius = Math.max(radius, b);
       }
     }
+    // darting out of the main orb or being pulled back into it right now (see HOW THE ORBS COME OUT)
+    const flick = darting() && (
+      (budAt >= 0 && i !== budFront && budQ < 1) ||  // flicked out onto the ring
+      (i !== ringFront && foldAt >= 0) ||             // pulled home from the ring
+      now < c.start + c.dur);                         // the floating orb's, out or home
     // jelly: how fast is this orb moving on screen? (this covers dragging, flying, drifting and popping out)
+    // (a darting orb's speed is read more sharply: it's at its fastest for only a few frames)
     const jl = jelly[i];
     if (jl.ok && dt > 0.001) {
       const ivx = (cx - jl.px) / dt;
       const ivy = (cy - jl.py) / dt;
-      jl.sx += (ivx - jl.sx) * smooth(20);
-      jl.sy += (ivy - jl.sy) * smooth(20);
+      jl.sx += (ivx - jl.sx) * smooth(flick ? 60 : 20);
+      jl.sy += (ivy - jl.sy) * smooth(flick ? 60 : 20);
     }
     jl.px = cx;
     jl.py = cy;
@@ -3131,8 +3260,10 @@ function frame(now) {
     const ringBud = budAt >= 0 && i !== budFront;
     const dividing = ringBud || c.opening;
     const dp = ringBud ? side : p; // how far along its trip out it is
-    // (less of it while dividing off: the gum strand does the stretching then, and the orb stays round)
-    const pull = reduceMotion ? 0 : ((JELLY_MAX * speedNow) / (speedNow + JELLY_SPEED)) * (dividing && dp < 0.98 ? 0.35 : 1);
+    // (splitting, less of it while dividing off: the gum strand does the stretching then, and the orb
+    // stays round. Darting, more of it, out and home: stretching along its path is what makes it a dart.)
+    const jellyBy = flick ? DART.stretch : dividing && dp < 0.98 ? 0.35 : 1;
+    const pull = reduceMotion ? 0 : ((JELLY_MAX * speedNow) / (speedNow + JELLY_SPEED)) * jellyBy;
     let tx2 = speedNow > 1 ? (jl.sx / speedNow) * pull : 0;
     let ty2 = speedNow > 1 ? (jl.sy / speedNow) * pull : 0;
     // the gum strand back to the main orb (only while dividing off, and not while held)
@@ -3146,7 +3277,8 @@ function frame(now) {
     const recoil = snapAt ? clamp01((now - snapAt) / NECK_RECOIL) : 0;
     // (a scattered orb loses its strand as soon as a finger takes it or it docks; on the ring, one that's
     // turned to the front finishes sliding its snapped stub home rather than drop it)
-    if (!reduceMotion && dividing && dp > 0.02 && recoil < 1 && (ringBud || (h.w < 0.01 && h.dock < 0.01))) {
+    // (splitting only: darting has no strand, as going home has none; the ink just pinches off)
+    if (!reduceMotion && !darting() && dividing && dp > 0.02 && recoil < 1 && (ringBud || (h.w < 0.01 && h.dock < 0.01))) {
       const root = NECK_ROOT * Math.min(orbR, radius);
       const u = clamp01((dp - 0.12) / (snapP - 0.12)); // 0..1 on the way to the snap
       // it thins quickly at first, then hangs on as a thread until it gives way; once snapped, each
@@ -3163,11 +3295,16 @@ function frame(now) {
       field.neck[nk + 2] = 0;
     }
     // a damped spring toward that stretch (a few small steps keep it stable on a slow frame)
+    // (darting, a much stiffer spring: the usual one takes ~150ms to stretch, by when a darting orb has
+    // all but stopped, so it would only stretch once it landed. Stiff, it's longest while it's fastest,
+    // and then the usual spring takes over again and lets it wobble round as it settles.)
     const sub = Math.max(1, Math.ceil(dt / 0.008));
     const h2 = dt / sub;
+    const springK = flick ? 600 : JELLY_K;
+    const springC = flick ? 30 : JELLY_C;
     for (let q = 0; q < sub; q++) {
-      jl.vx += (JELLY_K * (tx2 - jl.x) - JELLY_C * jl.vx) * h2;
-      jl.vy += (JELLY_K * (ty2 - jl.y) - JELLY_C * jl.vy) * h2;
+      jl.vx += (springK * (tx2 - jl.x) - springC * jl.vx) * h2;
+      jl.vy += (springK * (ty2 - jl.y) - springC * jl.vy) * h2;
       jl.x += jl.vx * h2;
       jl.y += jl.vy * h2;
     }
@@ -3963,42 +4100,69 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
 
 // =====================================================================
 // TUNING (only with ?tune on the end of the home page's address, or on a page that sets
-// window.TUNE before this script): a panel of sliders for how the projects divide off onto the
-// ring (BUD, near the CAROUSEL section), so the feel can be tried out live on a real phone. Each
-// slider changes the value straight away; Replay folds the ring away and brings it out again.
+// window.TUNE before this script): a panel for how the projects come out onto the ring, so the feel
+// can be tried out live on a real phone. At the top, Split / Dart switches between the two ways
+// (see HOW THE ORBS COME OUT); below are the sliders for whichever is on (BUD or DART). Each slider
+// changes the value straight away; Replay folds the ring away and brings it out again. The switch
+// lasts the visit (sessionStorage), so the floating orb on the reading pages does the same.
 // Not part of the finished site.
 // =====================================================================
 if (carousel && (window.TUNE || /[?&]tune\b/.test(location.search))) {
-  const SLIDERS = [
-    // [key in BUD, label, min, max, step, how to show the value]
-    ["dur", "Duration", 400, 2400, 50, (v) => v + " ms"],
-    ["edge", "Bulge", 0.3, 1.6, 0.05, (v) => v.toFixed(2)],
-    ["swell", "Bud grows for", 0.1, 0.7, 0.01, (v) => Math.round(v * 100) + "%"],
-    ["go", "Lets go at", 0, 0.6, 0.01, (v) => Math.round(v * 100) + "%"],
-    ["bounce", "Bounce", 0, 3, 0.1, (v) => v.toFixed(1)],
-    ["snap", "Strand snaps at", 0.3, 0.95, 0.01, (v) => Math.round(v * 100) + "%"],
-  ];
+  const pct = (v) => Math.round(v * 100) + "%";
+  const ms = (v) => v + " ms";
+  // for each way: its settings, their defaults, and the sliders:
+  // [key, label, min, max, step, how to show the value]
+  const WAYS = {
+    split: [BUD, BUD_DEFAULT, [
+      ["dur", "Duration", 400, 2400, 50, ms],
+      ["edge", "Bulge", 0.3, 1.6, 0.05, (v) => v.toFixed(2)],
+      ["swell", "Bud grows for", 0.1, 0.7, 0.01, pct],
+      ["go", "Lets go at", 0, 0.6, 0.01, pct],
+      ["bounce", "Bounce", 0, 3, 0.1, (v) => v.toFixed(1)],
+      ["snap", "Strand snaps at", 0.3, 0.95, 0.01, pct],
+    ]],
+    dart: [DART, DART_DEFAULT, [
+      ["out", "Coming out", 150, 1500, 10, ms],
+      ["push", "Push", 2, 12, 0.5, (v) => v.toFixed(1)],
+      ["back", "Going home", 150, 1500, 10, ms],
+      ["stretch", "Stretch", 0, 3, 0.1, (v) => v.toFixed(1)],
+    ]],
+  };
   const box = document.createElement("div");
   box.className = "tune";
   box.setAttribute("aria-label", "Tuning");
-  const inputs = {};
-  SLIDERS.forEach(([key, name, min, max, stepBy, show]) => {
-    const row = document.createElement("label");
-    const title = document.createElement("span");
-    title.textContent = name;
-    const input = Object.assign(document.createElement("input"), { type: "range", min, max, step: stepBy, value: BUD[key] });
-    const out = document.createElement("output");
-    out.textContent = show(BUD[key]);
-    input.addEventListener("input", () => { BUD[key] = +input.value; out.textContent = show(BUD[key]); });
-    inputs[key] = { input, out, show };
-    row.append(title, input, out);
-    box.appendChild(row);
-  });
+  const pick = document.createElement("div");
+  pick.className = "tune-pick";
+  pick.innerHTML = '<button type="button" data-way="split">Split</button><button type="button" data-way="dart">Dart</button>';
+  const rows = document.createElement("div");
+  rows.className = "tune-rows";
   const btns = document.createElement("div");
   btns.className = "tune-btns";
   btns.innerHTML = '<button type="button" data-act="reset">Reset</button><button type="button" data-act="replay">Replay</button>';
-  box.appendChild(btns);
+  box.append(pick, rows, btns);
   document.body.appendChild(box);
+
+  // (re)build the sliders for the way that's on
+  let inputs = {};
+  const build = () => {
+    const [set, , sliders] = WAYS[orbMotion];
+    rows.replaceChildren();
+    inputs = {};
+    sliders.forEach(([key, name, min, max, stepBy, show]) => {
+      const row = document.createElement("label");
+      const title = document.createElement("span");
+      title.textContent = name;
+      const input = Object.assign(document.createElement("input"), { type: "range", min, max, step: stepBy, value: set[key] });
+      const out = document.createElement("output");
+      out.textContent = show(set[key]);
+      input.addEventListener("input", () => { set[key] = +input.value; out.textContent = show(set[key]); });
+      inputs[key] = { input, out, show };
+      row.append(title, input, out);
+      rows.appendChild(row);
+    });
+    pick.querySelectorAll("[data-way]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.way === orbMotion)));
+  };
+  build();
 
   // fold the ring away (if it's out) and bring it out again
   const replay = () => {
@@ -4007,8 +4171,16 @@ if (carousel && (window.TUNE || /[?&]tune\b/.test(location.search))) {
     else openRing();
   };
   const reset = () => {
-    Object.assign(BUD, BUD_DEFAULT);
-    Object.entries(inputs).forEach(([key, r]) => { r.input.value = BUD[key]; r.out.textContent = r.show(BUD[key]); });
+    const [set, defaults] = WAYS[orbMotion];
+    Object.assign(set, defaults);
+    Object.entries(inputs).forEach(([key, r]) => { r.input.value = set[key]; r.out.textContent = r.show(set[key]); });
+  };
+  const switchTo = (way) => {
+    if (way === orbMotion) return;
+    orbMotion = way;
+    try { sessionStorage.setItem("orbMotion", way); } catch (e) {}
+    build();
+    replay(); // (so you see the other way straight away)
   };
   // Presses on the panel are its own: the page mustn't take them for a tap away from the ring
   // (letting the project go) or a swipe (turning it). Listening on the window in the capture phase
@@ -4021,5 +4193,7 @@ if (carousel && (window.TUNE || /[?&]tune\b/.test(location.search))) {
     const act = e.target.closest("[data-act]");
     if (act && act.dataset.act === "replay") replay();
     if (act && act.dataset.act === "reset") reset();
+    const way = e.target.closest("[data-way]");
+    if (way) switchTo(way.dataset.way);
   }, true));
 }

@@ -7,8 +7,8 @@
 <link rel="icon" href="favicon.ico?v=3" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=3">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
-<link rel="stylesheet" href="style.css?v=20261370">
-<script>try{localStorage.removeItem("theme");sessionStorage.removeItem("theme")}catch(e){}if(matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
+<link rel="stylesheet" href="style.css?v=20261383">
+<script>try{localStorage.removeItem("theme");var t=sessionStorage.getItem("theme")}catch(e){}if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 </head>
 <body>
 
@@ -22,7 +22,8 @@
     </section>
 
     <!-- Each card opens its project's own page (nibble.html and so on). Its id matches its orb in
-         script.js (PROJECTS). Hover a screenshot and ink spreads across it. -->
+         script.js (PROJECTS). Point at a picture and a drop of ink carrying "view project" follows
+         your pointer across it. -->
     <section class="block projects">
       <a class="project" id="nibble" href="nibble.html">
         <div class="meta"><span class="muted">01</span><span class="muted">Design &amp; development &middot; 2026</span></div>
@@ -37,7 +38,13 @@
         <h2>Orangeball</h2>
         <p class="muted">NBA statistical analyses, presented through editorial design.</p>
         <ul class="pebbles small"><li>Tool</li><li>Tool</li></ul>
-        <div class="photo wide">Screenshot</div>
+        <!-- three covers fanned out on the panel's color, like a corner of the pile on its page
+             (.photo.fan in style.css). The middle one, on top, is last so it's drawn last. -->
+        <div class="photo wide fan" role="img" aria-label="Three Orangeball post covers: Dogwalk, Knicks vs. Sixers and MIP Ranked">
+          <img src="images/orangeball/dogwalk/cover.jpg" alt="" loading="lazy">
+          <img src="images/orangeball/mip-ranked/cover.jpg" alt="" loading="lazy">
+          <img src="images/orangeball/knicks-sixers/cover.jpg" alt="" loading="lazy">
+        </div>
       </a>
 
       <a class="project" id="moldable-objects" href="moldable-objects.html">
@@ -52,6 +59,6 @@
 </div>
 
 <footer class="site-footer"><p class="now" data-now></p>&copy; <span data-year></span> Michael Ottiger</footer>
-<script src="script.js?v=20261370"></script>
+<script src="script.js?v=20261383"></script>
 </body>
 </html>
