@@ -39,10 +39,7 @@
   --panel-top: 55px;   /* the header ends about 39px down, so this leaves the same 16px as the sides */
   --panel-bottom: 56px;
 }
-/* on a phone the page links drop under your name, so the header is taller (it ends about 65px down) */
-@media (max-width: 560px) {
-  :root { --panel-top: 80px; }
-}
+/* (on a phone too: the page links are in a dropdown there, so the header is the same one row) */
 
 :root[data-theme="dark"] {
   --bg: #0a0a0c;
@@ -749,14 +746,18 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .orb-wrap.is-docked.is-informed .orb-detail[data-h="center"] .detail-card { translate: -50% 0; }
 
 .d-title { margin: 0 0 0.25rem; font-size: 0.95rem; font-weight: 700; letter-spacing: -0.01em; }
+/* The line spacing of the tag and the summary each come from a variable, so the tuning panel (?tune)
+   can change them live. var(--name, 1.8) means "the variable if it's set, otherwise 1.8". Unset,
+   they're 1.45 and 1.25 (picked with the sliders). */
 .d-meta {
   margin: 0 0 0.6rem;
   font-size: var(--caps);
+  line-height: var(--meta-lh, 1.45);
   letter-spacing: var(--track);
   text-transform: uppercase;
   color: var(--muted);
 }
-.d-sum { margin: 0 0 0.7rem; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
+.d-sum { margin: 0 0 0.7rem; font-size: 0.85rem; line-height: var(--sum-lh, 1.25); color: var(--muted); }
 .d-link {
   font-size: 0.85rem;
   color: var(--fg);
@@ -1209,10 +1210,107 @@ html.case-open::-webkit-scrollbar { display: none; }
 /* the page you're on is in bold (the others are medium) */
 .name-menu a[aria-current="page"] { font-weight: 700; }
 
-/* on narrow screens the links drop onto their own line under the name */
+/* ---------- Phone menu (script.js: PHONE MENU) ----------
+   On a phone the row of links is swapped for the usual three-line button at the right of the
+   header, and the links drop down from the top in a panel when it's tapped. On wider screens the
+   button, the panel and its shade aren't there at all. */
+.menu-btn, .menu-drop, .menu-scrim { display: none; }
 @media (max-width: 560px) {
-  .name-row { flex-wrap: wrap; gap: 0.35rem 1.25rem; }
-  .name-menu { flex-basis: 100%; }
+  .name-menu { display: none; }
+
+  /* The button: 44px square to tap (a fingertip), but the negative margins mean it takes up no
+     more of the header than the lines themselves, so the header is no taller than on a computer.
+     The three lines are the text color, so they invert with the header like your name does. */
+  .menu-btn {
+    display: grid;
+    place-content: center;
+    gap: 4px;
+    width: 44px;
+    height: 44px;
+    margin: -14px -12px -14px 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .menu-btn span {
+    display: block;
+    width: 20px;
+    height: 2px;
+    border-radius: 1px;
+    background: currentColor;
+    transition: translate 0.35s var(--ease), rotate 0.35s var(--ease), opacity 0.2s;
+  }
+  /* open: the outer lines meet in the middle (one line and one gap away: 2px + 4px) and cross
+     into an X, and the middle one fades out */
+  .menu-open .menu-btn span:nth-child(1) { translate: 0 6px; rotate: 45deg; }
+  .menu-open .menu-btn span:nth-child(2) { opacity: 0; }
+  .menu-open .menu-btn span:nth-child(3) { translate: 0 -6px; rotate: -45deg; }
+
+  /* The panel: the page's color, across the top of the screen, its links starting just under the
+     header (--panel-top) and lined up with your name. Closed, it waits above the top of the screen
+     ("hidden", too, so the keyboard can't land on its links); open, it slides down. */
+  .menu-drop {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 58;
+    padding: calc(var(--panel-top) - 6px) 1.5rem 1rem;
+    background: var(--bg);
+    color: var(--fg);
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.12);
+    translate: 0 calc(-100% - 48px);
+    visibility: hidden;
+    touch-action: none; /* (no scrolling the page from here while it's open) */
+    transition: translate 0.4s var(--ease), visibility 0s 0.4s;
+  }
+  /* (dark: a shadow doesn't show on black, so the panel is a shade lighter than the page instead,
+     the way raised things are in the dark) */
+  :root[data-theme="dark"] .menu-drop { background: #17171a; }
+  .menu-open .menu-drop { translate: 0 0; visibility: visible; transition: translate 0.4s var(--ease); }
+  .menu-drop ul { margin: 0; padding: 0; list-style: none; }
+  /* each link is a whole row, about 46px tall, easy to hit */
+  .menu-drop a {
+    display: block;
+    padding: 0.85rem 0;
+    font-weight: 500;
+    font-size: 0.8rem;
+    letter-spacing: var(--track);
+    text-transform: uppercase;
+    text-decoration: none;
+    color: var(--fg);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .menu-drop a:active { color: var(--hot); }
+  .menu-drop a[aria-current="page"] { font-weight: 700; }
+  /* the links rise in one after another as it opens (the same rise as the page's own) */
+  .menu-open .menu-drop li { animation: rise 0.5s var(--ease) both; animation-delay: calc(0.1s + var(--i) * 0.05s); }
+
+  /* the shade over the rest of the page: a tap on it closes the menu, and a finger dragged on it
+     doesn't scroll the page */
+  .menu-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 58;
+    background: rgb(0 0 0 / 0.2);
+    opacity: 0;
+    pointer-events: none;
+    touch-action: none;
+    transition: opacity 0.3s;
+  }
+  :root[data-theme="dark"] .menu-scrim { background: rgb(0 0 0 / 0.55); }
+  .menu-open .menu-scrim { opacity: 1; pointer-events: auto; }
+
+  /* while it's open the header comes up above the panel, so your name and the X stay on top
+     (over the panel's color they come out as usual) */
+  :root.menu-open .landing-banner,
+  :root.menu-open .name-row.on-page { z-index: 59; }
 }
 
 /* ---------- Landing intro: the letters of the name bleed in like ink ---------- */
@@ -1231,6 +1329,9 @@ html.case-open::-webkit-scrollbar { display: none; }
 }
 .intro-pending .name-menu li { opacity: 0; }
 .intro-play .name-menu li { animation: rise 0.8s var(--ease) both; animation-delay: calc(2.1s + var(--i) * 0.1s); }
+/* (on a phone the three-line button rises in at the same moment the links would) */
+.intro-pending .menu-btn { opacity: 0; }
+.intro-play .menu-btn { animation: rise 0.8s var(--ease) both; animation-delay: 2.1s; }
 @keyframes ink-in {
   from { opacity: 0; filter: blur(7px); transform: translateY(8px) scale(1.5); }
   55%  { opacity: 1; }
@@ -1381,14 +1482,13 @@ html.case-open::-webkit-scrollbar { display: none; }
 .tm-canvas { position: absolute; pointer-events: none; }
 
 /* ---------- Tuning panel (home page with ?tune only): see TUNING in script.js ---------- */
+/* (in the bottom-right corner, clear of the ring and the project's details under it) */
 .tune {
   position: fixed;
-  left: 16px;
   right: 16px;
   bottom: 16px;
   z-index: 9000;
-  max-width: 420px;
-  margin: 0 auto;
+  width: min(420px, calc(100vw - 32px));
   display: grid;
   gap: 4px;
   padding: 10px 14px 12px;
@@ -1427,3 +1527,9 @@ html.case-open::-webkit-scrollbar { display: none; }
 .tune-pick { display: flex; gap: 8px; margin-bottom: 4px; }
 .tune-pick button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .tune-rows { display: grid; gap: 4px; }
+/* the little heading over the line-spacing sliders, with a rule to set them apart from the orbs' */
+.tune-head { margin-top: 4px; padding-top: 8px; border-top: 1px solid currentColor; font-weight: 600; }
+/* on a phone there's no corner to spare: the project's details fill the width under the orb, so the
+   panel goes across the top of the screen instead (over the name and links, which don't matter
+   while tuning) */
+@media (max-width: 600px) { .tune { top: 12px; bottom: auto; left: 16px; width: auto; } }

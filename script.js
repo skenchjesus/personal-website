@@ -868,9 +868,9 @@ const MAX_CELLS = 5;
 const PROJECTS = [
   { name: "Nibble", href: "nibble.html", meta: "Design & development \u00b7 2026", image: "",
     summary: "Placeholder: one sentence about what Nibble is and who it is for." },
-  { name: "Orangeball", href: "orangeball.html", meta: "Graphic design \u00b7 2026", image: "",
+  { name: "Orangeball", href: "orangeball.html", meta: "Graphic design & data\u00a0analysis\u00a0\u00b7\u00a02026", image: "",
     logo: { src: "images/orangeball/logo.svg", ratio: "797 / 217" },
-    summary: "NBA statistical analyses, presented through editorial design." },
+    summary: "NBA statistical analysis, presented through editorial design." },
   { name: "Moldable Objects", href: "moldable-objects.html", meta: "Your role \u00b7 2026", image: "",
     summary: "Placeholder: one sentence about this project." },
 ].slice(0, MAX_CELLS);
@@ -886,8 +886,8 @@ const POSITIONS = [
 const here = location.pathname.split("/").pop() || "index.html";
 
 // =====================================================================
-// NAME MENU: the pages sit permanently beside your name (no dropdown).
-// Edit MENU to change the links.
+// NAME MENU: the pages sit permanently beside your name (on a phone they're in a dropdown instead:
+// see PHONE MENU below). Edit MENU to change the links.
 // =====================================================================
 const MENU = [
   { label: "about", href: "about.html" },
@@ -926,6 +926,87 @@ const MENU = [
   });
   nav.appendChild(list);
   row.appendChild(nav);
+})();
+
+// PHONE MENU: on a phone the page links would have to drop onto a line of their own under your
+// name, so instead there's the usual three-line button at the right of the header, and a tap on it
+// drops the links down from the top in a panel of the page's color. (style.css: "Phone menu" shows
+// the button and the panel, and hides the row of links, only on narrow screens.)
+// The panel is a layer of its own after the header, not inside it: the header's "difference"
+// blending would turn a background of its own into a negative (the same reason as the bar under it).
+// Behind the panel a light shade covers the rest of the page. A tap on the shade, on a link, Escape,
+// or a scroll closes it; while it's open the page underneath can't be scrolled.
+(function phoneMenu() {
+  const head = document.querySelector(".landing-banner") || document.querySelector(".name-row.on-page");
+  const row = document.querySelector(".name-row");
+  if (!head || !row) return;
+  const root = document.documentElement;
+
+  // the button: three lines (spans), which turn into an X while the menu is open (style.css)
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "menu-btn";
+  btn.setAttribute("aria-label", "Menu");
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-controls", "page-menu");
+  btn.innerHTML = "<span></span><span></span><span></span>";
+  row.appendChild(btn);
+
+  // the shade over the page, then the panel with the links (the same list as the header's, MENU)
+  const scrim = document.createElement("div");
+  scrim.className = "menu-scrim";
+  scrim.setAttribute("aria-hidden", "true");
+  const drop = document.createElement("nav");
+  drop.className = "menu-drop";
+  drop.id = "page-menu";
+  drop.setAttribute("aria-label", "Pages");
+  const list = document.createElement("ul");
+  MENU.forEach((m, i) => {
+    const li = document.createElement("li");
+    li.style.setProperty("--i", i);
+    const a = document.createElement("a");
+    a.href = m.href;
+    a.textContent = m.label;
+    if (m.href === here || m.href === document.body.dataset.section) a.setAttribute("aria-current", "page");
+    li.appendChild(a);
+    list.appendChild(li);
+  });
+  drop.appendChild(list);
+  // (straight after the header, so the keyboard's Tab goes from the button into the links)
+  head.after(scrim, drop);
+
+  const isOpen = () => root.classList.contains("menu-open");
+  const set = (on, focusButton) => {
+    root.classList.toggle("menu-open", on);
+    btn.setAttribute("aria-expanded", String(on));
+    btn.setAttribute("aria-label", on ? "Close menu" : "Menu");
+    if (!on && focusButton) btn.focus();
+  };
+  // Presses on the button, the shade and the panel are the menu's own. Heard on the window in the
+  // capture phase (before anything else hears them) and stopped there, so the home page's ring
+  // never takes one for a swipe or a tap away from the project. (A link still goes where it goes:
+  // that's the browser's own doing, not a listener's.)
+  ["pointerdown", "pointerup", "click"].forEach((type) => addEventListener(type, (e) => {
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+    const onBtn = btn.contains(t), onDrop = drop.contains(t), onScrim = t === scrim;
+    if (!onBtn && !onDrop && !onScrim) return;
+    e.stopPropagation();
+    if (type !== "click") return;
+    if (onBtn) set(!isOpen());
+    else if (onScrim || t.closest("a")) set(false); // (closed on the way out, so Back doesn't find it open)
+  }, true));
+  addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !isOpen()) return;
+    e.stopPropagation(); // (Escape closes just the menu, not the ring under it)
+    set(false, true);
+  }, true);
+  addEventListener("scroll", () => { if (isOpen()) set(false); }, { passive: true });
+  // (turned or stretched wide enough for the row of links: no menu to have open)
+  const phone = matchMedia("(max-width: 560px)");
+  phone.addEventListener("change", () => { if (!phone.matches) set(false); });
+  // (a page brought back by Back/Forward comes back as it was left: closed)
+  addEventListener("pageshow", () => set(false));
 })();
 
 // THE BANNER'S CLEARANCE: the words and pictures never reach in under your name or the page links.
@@ -1515,10 +1596,10 @@ const GATHER_SPEED = 0.8;
 // the home page with ?tune on the end of the address to switch between them and try the settings
 // (the choice then lasts the visit, so the reading pages use it too: see TUNING at the end).
 const DART = {
-  out: 520,     // ms to come out (the floating orb's are 25% longer, as GATHER_SPEED has it, both ways)
-  push: 5,      // how hard it's pushed: higher gets most of the way sooner and then creeps in (snappier);
+  out: 690,     // ms to come out (the floating orb's are 25% longer, as GATHER_SPEED has it, both ways)
+  push: 4.5,    // how hard it's pushed: higher gets most of the way sooner and then creeps in (snappier);
                 // lower is more even from start to finish (calmer). Around 3 to 8 looks natural.
-  back: 380,    // ms to be pulled back in
+  back: 400,    // ms to be pulled back in
   stretch: 1.5, // how much it stretches along its path while it's fast (1 = the usual jelly)
 };
 const DART_DEFAULT = { ...DART };
@@ -2295,13 +2376,15 @@ function goDown() {
 }
 
 // the address bar: the project's own page while you're in it, the home page again when you leave
-const projectsLink = document.querySelector('.name-menu a[href="projects.html"]');
+// (both of them: the header's row of links, and the phone's dropdown)
+const projectsLinks = document.querySelectorAll('.name-menu a[href="projects.html"], .menu-drop a[href="projects.html"]');
 function showCase(on) {
-  // (the tab's title, and "projects" lit in the header, as they are on the project's own page)
+  // (the tab's title, and "projects" lit in the menu, as they are on the project's own page)
   document.title = on ? unf.title : homeTitle;
-  if (!projectsLink) return;
-  if (on) projectsLink.setAttribute("aria-current", "page");
-  else projectsLink.removeAttribute("aria-current");
+  projectsLinks.forEach((a) => {
+    if (on) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
 }
 function enterCase() {
   if (!unf.on || unf.pushed) return;
@@ -4105,6 +4188,8 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
 // (see HOW THE ORBS COME OUT); below are the sliders for whichever is on (BUD or DART). Each slider
 // changes the value straight away; Replay folds the ring away and brings it out again. The switch
 // lasts the visit (sessionStorage), so the floating orb on the reading pages does the same.
+// Under those, LINE SPACING: how far apart the lines of a project's tag and summary sit (the
+// --meta-lh and --sum-lh variables in style.css). Reset puts everything back.
 // Not part of the finished site.
 // =====================================================================
 if (carousel && (window.TUNE || /[?&]tune\b/.test(location.search))) {
@@ -4139,7 +4224,39 @@ if (carousel && (window.TUNE || /[?&]tune\b/.test(location.search))) {
   const btns = document.createElement("div");
   btns.className = "tune-btns";
   btns.innerHTML = '<button type="button" data-act="reset">Reset</button><button type="button" data-act="replay">Replay</button>';
-  box.append(pick, rows, btns);
+
+  // LINE SPACING: [CSS variable, label, min, max, step, its value when unset (style.css)]. A line
+  // height with no unit is a multiple of the text's own size: 1.8 means each line takes 1.8 times
+  // the height of the letters. Setting the variable on the root element (<html>) reaches every
+  // tag and summary on the page at once, because they all read it with var().
+  const SPACING = [
+    ["--meta-lh", "Tag lines", 1, 2.6, 0.05, 1.45],
+    ["--sum-lh", "Summary lines", 1, 2.4, 0.05, 1.25],
+  ];
+  const head = document.createElement("div");
+  head.className = "tune-head";
+  head.textContent = "Line spacing";
+  const typeRows = document.createElement("div");
+  typeRows.className = "tune-rows";
+  const spacing = SPACING.map(([name, label, min, max, stepBy, start]) => {
+    const row = document.createElement("label");
+    const title = document.createElement("span");
+    title.textContent = label;
+    const input = Object.assign(document.createElement("input"), { type: "range", min, max, step: stepBy, value: start });
+    const out = document.createElement("output");
+    const set = (v) => {
+      input.value = v;
+      out.textContent = (+v).toFixed(2);
+      document.documentElement.style.setProperty(name, v);
+    };
+    input.addEventListener("input", () => set(input.value));
+    out.textContent = start.toFixed(2);
+    row.append(title, input, out);
+    typeRows.appendChild(row);
+    return { name, start, set };
+  });
+
+  box.append(pick, rows, head, typeRows, btns);
   document.body.appendChild(box);
 
   // (re)build the sliders for the way that's on
@@ -4174,6 +4291,9 @@ if (carousel && (window.TUNE || /[?&]tune\b/.test(location.search))) {
     const [set, defaults] = WAYS[orbMotion];
     Object.assign(set, defaults);
     Object.entries(inputs).forEach(([key, r]) => { r.input.value = set[key]; r.out.textContent = r.show(set[key]); });
+    // and the line spacing: back to the slider's start, and the variable taken off again, so the
+    // page is back to what style.css says on its own
+    spacing.forEach((s) => { s.set(s.start); document.documentElement.style.removeProperty(s.name); });
   };
   const switchTo = (way) => {
     if (way === orbMotion) return;
