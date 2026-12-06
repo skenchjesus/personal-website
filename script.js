@@ -190,7 +190,7 @@ uniform float uHarm;             // smooth, convex shape change (0 = off)
 uniform vec3 uInk;
 uniform vec4 uDef[6];            // per-orb jelly: stretch direction (x, y) and amount (z; below 0 squeezes instead); slot 0 = the main orb
 uniform vec4 uBox;               // a rounded rectangle: center x, y, half width, half height (px); half width 0 = none
-uniform vec2 uBoxP;              // its corner radius and how strongly it blends in (0..1)
+uniform vec3 uBoxP;              // its corner radius, how strongly it blends in (0..1), and how far it's turned (radians, clockwise)
 uniform vec4 uNeck[5];           // per project orb: a strand of ink back to the main orb, like pulled gum:
                                  // waist radius (middle), root radius (where it meets each orb), strength (0 = none),
                                  // and how far its two halves have slid apart after the snap (0 = joined, 1 = all the way home)
@@ -213,9 +213,13 @@ float neckR(vec4 nk, float g) {
   return mix(nk.x, nk.y, m * m * (3.0 - 2.0 * m));
 }
 
-// signed distance to a rounded rectangle (negative inside)
+// signed distance to a rounded rectangle (negative inside), turned by uBoxP.z: the point is turned
+// the other way round the box's middle first, into the box's own straight-up frame
 float boxDist(vec2 p) {
-  vec2 q = abs(p - uBox.xy) - uBox.zw + uBoxP.x;
+  vec2 d = p - uBox.xy;
+  float c = cos(uBoxP.z), s = sin(uBoxP.z);
+  d = vec2(c * d.x + s * d.y, -s * d.x + c * d.y);
+  vec2 q = abs(d) - uBox.zw + uBoxP.x;
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uBoxP.x;
 }
 
@@ -316,7 +320,7 @@ class InkCanvas {
     this.ringK = INK.k;
     this.neck = new Float32Array(20); // gum strand per project orb: waist radius, root radius, strength, how far apart
     this.box = new Float32Array(4);  // rounded rectangle: center x, y, half width, half height (0 = off)
-    this.boxP = new Float32Array(2); // its corner radius, blend strength
+    this.boxP = new Float32Array(3); // its corner radius, blend strength, turn (radians)
     this.gl = canvas.getContext("webgl", {
       alpha: true,
       premultipliedAlpha: true,
@@ -401,7 +405,7 @@ class InkCanvas {
       gl.uniform4fv(this.u.neck, this.neck);
       gl.uniform1f(this.u.ringK, this.ringK);
       gl.uniform4fv(this.u.box, this.box);
-      gl.uniform2fv(this.u.boxP, this.boxP);
+      gl.uniform3fv(this.u.boxP, this.boxP);
       gl.uniform1f(this.u.time, time);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     } else if (this.ctx) {
@@ -1913,11 +1917,21 @@ function fillCard(i) {
 // placeholder.)
 // =====================================================================
 function showPageMedia(i) {
+  panelMedia.classList.remove("is-print");
   loadCase(PROJECTS[i].href).then((c) => {
-    if (!c || !c.media || cardFor !== i) return; // (nothing there, or another project has come in since)
-    panelMedia.replaceChildren(...[...c.media.children].map((n) => document.importNode(n, true)));
-    wirePhotos(panelMedia);
-    scatter(panelMedia);
+    if (!c || cardFor !== i) return; // (nothing there, or another project has come in since)
+    if (c.media) {
+      panelMedia.replaceChildren(...[...c.media.children].map((n) => document.importNode(n, true)));
+      wirePhotos(panelMedia);
+      scatter(panelMedia);
+    } else if (c.lead) {
+      // A page that opens on its lead picture has no panel of its own. Where a panel still opens for it
+      // (the floating orb on the other pages), its lead picture lies whole in the middle, like a print.
+      const img = c.body.querySelector("[data-lead] img");
+      if (!img) return;
+      panelMedia.replaceChildren(document.importNode(img, true));
+      panelMedia.classList.add("is-print");
+    }
   });
 }
 // The same "random" number every time for the same k, so the pile is dealt out the same way on every
@@ -2162,7 +2176,19 @@ function expand() {
   else wake();
 }
 function openPanel() {
+  // A project whose page opens on a lead picture doesn't get the panel: the ink goes straight to the
+  // picture's place instead (see LEADING). Which kind it is comes from its page, so if that hasn't
+  // come in yet, it waits for it (ex.gather stays on, and the frame loop calls this again).
+  const href = PROJECTS[docked].href;
+  if (caseEl && caseData[href] === undefined) {
+    if (!ex.waiting) {
+      ex.waiting = true;
+      loadCase(href).then(() => { ex.waiting = false; wake(); });
+    }
+    return;
+  }
   ex.gather = false;
+  if (caseEl && caseData[href] && caseData[href].lead) { openLead(); return; }
   panelMedia.inert = false;
   const before = dCard.getBoundingClientRect();
   wrap.classList.add("is-expanded");
@@ -2201,6 +2227,7 @@ function collapse(skipSlide) {
     wake();
     return;
   }
+  if (lead.on) { leaveLead(skipSlide); return; } // (it opened on its lead picture: see LEADING)
   if (unf.on) {
     // scrolled down into the project: back up to the top first (this runs again once it's there)
     if (!skipSlide && scrollY > 1 && !unf.folding) { foldCase(); return; }
@@ -2276,6 +2303,7 @@ const smoothly = reduceMotion ? "instant" : "smooth";
 // The rest of a project's page (its .case-body), fetched the first time it's needed. (Opened from a
 // file rather than a web server, the browser won't fetch it: then "view project" opens the page.)
 const caseCache = {};
+const caseData = {}; // (the same, once it's in: what loadCase found, or null if it couldn't load it)
 function loadCase(href) {
   if (!caseCache[href]) {
     caseCache[href] = fetch(href)
@@ -2286,9 +2314,13 @@ function loadCase(href) {
         if (!body) throw new Error("no .case-body in " + href);
         // (and what it shows in its panel, if that's more than placeholder words: see THE PANEL'S DISPLAY)
         const media = doc.querySelector(".case-hero .panel-media");
-        return { title: doc.title, body, media: media && media.children.length ? media : null };
+        // A page that opens on its lead picture (see LEADING) has no panel. Its picture starts loading
+        // now, so it's there to develop by the time the ink reaches its place.
+        const leadImg = body.querySelector("[data-lead] img");
+        if (leadImg) new Image().src = new URL(leadImg.getAttribute("src"), new URL(href, location.href)).href;
+        return (caseData[href] = { title: doc.title, body, media: media && media.children.length ? media : null, lead: !!body.querySelector("[data-lead]") });
       })
-      .catch(() => { delete caseCache[href]; return null; }); // (so it tries again next time)
+      .catch(() => { delete caseCache[href]; caseData[href] = null; return null; }); // (so it tries again next time)
   }
   return caseCache[href];
 }
@@ -2419,6 +2451,133 @@ function endFold() {
   else collapse();
 }
 
+// =====================================================================
+// LEADING: a project whose page opens on a lead picture (an element with data-lead: Orangeball, for
+// now) has no panel. Its page is laid out over the home page straight away, see-through and with
+// everything in it waiting, so the picture's place can be measured. The ink grows out of the orb
+// into exactly that place, turned the way the picture is (the frame loop follows it there, every
+// frame, so it lands right even if the page moves). Once it's there the picture develops on it, like
+// a Polaroid, and covers it exactly, so the ink can be hidden without a jump; then the rest of the
+// page comes in around the picture. You're in the project now: the address bar says so.
+// Leaving goes the same way backwards: up to the top, the page fades, the picture fades back into the
+// ink, and the ink folds back into the orb (and the carousel comes back out).
+// =====================================================================
+const lead = {
+  on: false,         // a lead page is up (or on its way, or going)
+  i: -1,             // ...for this project
+  el: null,          // its lead picture
+  goal: null,        // where the picture is: middle x, y and half width, height (px, on screen)
+  turn: 0,           // how far it's turned (radians)
+  corner: 0,         // its corners' radius (px)
+  developing: false, // the ink has got there, and the picture is coming up on it
+  landed: false,     // the page is up, and the ink is hidden under the picture
+  leaving: false,
+  timer: 0,
+};
+const DEVELOP = 450; // ms for the picture to come up on the ink (the same in style.css: .lead img)
+
+function openLead() {
+  const i = docked, p = PROJECTS[i], c = caseData[p.href];
+  clearTimeout(lead.timer);
+  Object.assign(lead, { on: true, i, goal: null, developing: false, landed: false, leaving: false });
+  caseEl.classList.remove("is-developing", "is-leaving", "is-undeveloping");
+  caseEl.classList.add("is-lead", "is-arriving");
+  caseHero.replaceChildren();
+  caseBody.replaceChildren(...[...c.body.children].map((n) => document.importNode(n, true)));
+  // (its "all projects" link folds it back into the orb here, where all the projects are)
+  const back = caseBody.querySelector(".back-link");
+  if (back) back.addEventListener("click", (e) => { if (plainClick(e)) { e.preventDefault(); collapse(); } });
+  root.classList.add("lead-moving"); // (no scroll bar while the see-through page is up: see style.css)
+  caseEl.hidden = false;
+  wirePhotos(caseBody);
+  scatter(caseBody); // (the posts, dealt out on the page: see THE PANEL'S DISPLAY)
+  lead.el = caseBody.querySelector("[data-lead]");
+  const cs = getComputedStyle(lead.el);
+  lead.turn = ((parseFloat(cs.rotate) || 0) * Math.PI) / 180;
+  lead.corner = parseFloat(getComputedStyle(lead.el.querySelector("img") || lead.el).borderTopLeftRadius) || 0;
+  measureLead();
+  unf.title = c.title || p.name + " — Michael Ottiger";
+  wrap.classList.add("is-leading"); // (the card under the orb goes)
+  syncHint();
+  wake();
+}
+// where the picture is right now. (Its box on screen is the turned picture's outline, so only its
+// middle is taken from that; its size is its own, unturned.)
+function measureLead() {
+  if (!lead.el || caseEl.hidden) return; // (gone: the ink keeps the last place it had)
+  const r = lead.el.getBoundingClientRect();
+  if (!r.width) return;
+  lead.goal = { x: r.left + r.width / 2, y: r.top + r.height / 2, hw: lead.el.offsetWidth / 2, hh: lead.el.offsetHeight / 2 };
+}
+// the ink is in place (the frame loop calls this): the picture develops on it, once it has loaded
+function developLead() {
+  if (lead.developing || lead.leaving) return;
+  lead.developing = true;
+  const img = lead.el && lead.el.querySelector("img");
+  const ready = img && !img.complete && img.decode ? img.decode().catch(() => {}) : Promise.resolve();
+  ready.then(() => {
+    if (!lead.on || lead.leaving) return;
+    caseEl.classList.add("is-developing");
+    clearTimeout(lead.timer);
+    lead.timer = setTimeout(landLead, reduceMotion ? 0 : DEVELOP);
+  });
+}
+// the picture covers the ink: hide the ink, bring the page in, and you're in the project
+function landLead() {
+  if (!lead.on || lead.leaving || lead.landed) return;
+  lead.landed = true;
+  Object.assign(unf, { on: true, i: lead.i, failed: false, folding: false, release: false, down: false, lastY: scrollY, w: innerWidth });
+  root.classList.add("case-open");
+  root.classList.remove("lead-moving");
+  caseEl.classList.remove("is-arriving", "is-developing");
+  if (document.activeElement === orb || document.activeElement === dLink) {
+    const back = caseBody.querySelector(".back-link");
+    if (back) back.focus({ preventScroll: true });
+  }
+  enterCase();
+}
+// back out (collapse() calls this): up to the top first, if it's scrolled, then the page goes, the
+// picture fades into the ink, and the ink folds home. skipSlide: the project is being let go
+// altogether (undock), so the carousel doesn't come back out afterwards.
+function leaveLead(skipSlide) {
+  if (unf.on && !skipSlide && scrollY > 1 && !unf.folding) { foldCase(); return; }
+  if (lead.leaving) return;
+  lead.leaving = true;
+  const landed = lead.landed, developed = landed || caseEl.classList.contains("is-developing");
+  clearTimeout(lead.timer);
+  if (unf.on) {
+    leaveCase();
+    clearTimeout(unf.foldTimer);
+    const hadFocus = caseEl.contains(document.activeElement);
+    Object.assign(unf, { on: false, folding: false, release: false, down: false });
+    root.classList.remove("case-open");
+    if (hadFocus) orb.focus({ preventScroll: true });
+    lastStep = performance.now(); // (the ink was paused while the page was up: carry on from here)
+  }
+  root.classList.add("lead-moving");
+  caseEl.classList.add("is-leaving");
+  const fadeMs = reduceMotion ? 0 : 220, undevelopMs = reduceMotion || !developed ? 0 : 380;
+  lead.timer = setTimeout(() => {
+    caseEl.classList.add("is-undeveloping");
+    lead.timer = setTimeout(() => foldLead(skipSlide), undevelopMs);
+  }, landed ? fadeMs : 0);
+  wake();
+}
+// ...and the ink folds back into the orb (lead.on stays until it's all the way in, so the ink starts
+// from the picture's place: see the frame loop)
+function foldLead(skipSlide) {
+  caseEl.hidden = true;
+  root.classList.remove("lead-moving");
+  caseBody.replaceChildren();
+  caseEl.classList.remove("is-lead", "is-arriving", "is-developing", "is-leaving", "is-undeveloping");
+  ex.on = false;
+  wrap.classList.remove("is-leading");
+  if (docked >= 0) orb.setAttribute("aria-label", "Open " + PROJECTS[docked].name);
+  ex.ringBack = docked >= 0 && !skipSlide;
+  syncHint();
+  wake();
+}
+
 if (caseEl) {
   caseHero.addEventListener("click", (e) => {
     if (!(e.target instanceof Element && e.target.closest("a")) && !onDisplay(e)) collapse();
@@ -2441,6 +2600,10 @@ if (caseEl) {
       scrollTo({ top: caseRest.offsetTop, behavior: smoothly });
     } else if (want) {
       location.reload(); // (the panel has been folded away since: open the project's own page)
+    } else if (unf.on && lead.on) {
+      unf.pushed = false; // (a lead page has no panel to go back up to: Back folds it away)
+      showCase(false);
+      collapse();
     } else if (unf.on) {
       unf.pushed = false;
       showCase(false);
@@ -2477,6 +2640,9 @@ if (pageHero) {
   }
   if (media) scatter(media); // (Orangeball's posts: see THE PANEL'S DISPLAY)
 }
+// (a page that opens on its lead picture has its posts on the page itself)
+const pageTable = !inline ? document.querySelector(".case-body .table") : null;
+if (pageTable) scatter(pageTable);
 
 // Press an orb: a small move is a drag (it follows the finger), no move is a tap.
 labels.addEventListener("pointerdown", (e) => {
@@ -2992,7 +3158,8 @@ function frame(now) {
   // the panel grows out of the orb: progress eases in and out, and the orb itself
   // is absorbed into it once the rectangle has taken over
   // (while the orbs are still gathering, it waits: see expand)
-  const opening = ex.on && !ex.gather;
+  // (and on its way to a lead picture, it waits until it knows where that is: see LEADING)
+  const opening = ex.on && !ex.gather && !(lead.on && !lead.goal);
   ex.t = clamp01(ex.t + (opening ? 1 : -1) * (reduceMotion ? 1 : dt / (opening ? 0.85 : 0.7)));
   const e = easeInOut(ex.t);
   // --- standby (see STANDBY above) ---
@@ -3110,26 +3277,43 @@ function frame(now) {
   }
 
 
+  if (lead.on) measureLead(); // (where a lead picture is now: the ink follows it there)
   if (ex.t > 0) {
-    const { pad, top, bottom } = panelGeom;
-    const rw = W - 2 * pad;
-    const rh = Math.max(0, H - top - bottom);
+    // where it's going: the panel's rectangle, or a lead picture's place (turned, with its corners)
+    let gx, gy, gw, gh, gCorner, gTurn = 0;
+    if (lead.on && lead.goal) {
+      ({ x: gx, y: gy, hw: gw, hh: gh } = lead.goal);
+      gCorner = lead.corner;
+      gTurn = lead.turn;
+    } else {
+      const { pad, top, bottom } = panelGeom;
+      gw = (W - 2 * pad) / 2;
+      gh = Math.max(0, H - top - bottom) / 2;
+      gx = pad + gw;
+      gy = top + gh;
+      gCorner = 24;
+    }
     const start = orbR * 0.6; // begins hidden inside the orb
     const eW = easeInOut(clamp01(e * 1.12)); // the width leads the height a little: more liquid
-    const hw = start + (rw / 2 - start) * eW;
-    const hh = start + (rh / 2 - start) * e;
-    const bx = ox + (pad + rw / 2 - ox) * e;
-    const by = oy + (top + rh / 2 - oy) * e;
-    const corner = Math.min(Math.min(hw, hh), start + (24 - start) * e);
+    const hw = start + (gw - start) * eW;
+    const hh = start + (gh - start) * e;
+    const bx = ox + (gx - ox) * e;
+    const by = oy + (gy - oy) * e;
+    const corner = Math.min(Math.min(hw, hh), start + (gCorner - start) * e);
     field.box[0] = bx - W / 2;
     field.box[1] = by - H / 2;
     field.box[2] = hw;
     field.box[3] = hh;
     field.boxP[0] = corner;
     field.boxP[1] = smoothstep(0, 0.2, e);
+    field.boxP[2] = gTurn * e; // (it turns as it goes)
   } else {
     field.box[2] = 0; // no panel
   }
+  // a lead picture: the ink has reached its place, so the picture develops on it; or the ink has
+  // folded all the way back into the orb after leaving it
+  if (lead.on && ex.on && ex.t === 1 && !lead.developing && !lead.leaving) developLead();
+  if (lead.on && lead.leaving && !ex.on && ex.t === 0) Object.assign(lead, { on: false, leaving: false, el: null, goal: null });
 
   // --- cells: travel between the orb's center and their spot on the ring.
   //     The shader blends them with the orb, so a neck of ink stretches between
@@ -3678,8 +3862,8 @@ orb.addEventListener("keydown", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || lbox) return; // (a post or photo is open: Escape closes just that)
   if (ex.on) {
-    // down in a project's details: back up to its panel first
-    if (unf.on && scrollY > 1 && !unf.folding) toPreview();
+    // down in a project's details: back up to its panel first (a lead page has no panel: it goes)
+    if (!lead.on && unf.on && scrollY > 1 && !unf.folding) toPreview();
     else collapse();
     return;
   }

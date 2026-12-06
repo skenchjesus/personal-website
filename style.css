@@ -789,6 +789,9 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   right: 1.75rem;
   bottom: 9rem;
   display: grid;
+  /* one cell exactly the box's size, so a picture's height: 100% means the box's height (an auto
+     row would grow to the picture's own height instead, and the box would crop it) */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   overflow: hidden;
   border-radius: var(--r-sm);
@@ -801,6 +804,9 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   transition: opacity 0.25s;
 }
 .panel-media img, .panel-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* (a project's lead picture, where its page has no panel of its own: whole, not cropped) */
+.panel-media.is-print { background: none; }
+.panel-media.is-print img { object-fit: contain; }
 .panel-media:empty { display: none; }
 .orb-wrap.is-expanded .panel-media { opacity: 1; transition: opacity 0.5s ease 0.45s; }
 .orb-wrap.is-expanded .panel-media:not(:has(img, video)) { color: color-mix(in srgb, var(--on-ink) 45%, transparent); }
@@ -937,6 +943,121 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 /* the details: the reading column, on the page's own color */
 .case-rest { position: relative; background: var(--bg); }
 .case-body { padding: 4.5rem 0 8rem; }
+
+/* ---------- A project page that opens on its lead picture (Orangeball, for now) ----------
+   No panel. The page starts with the lead picture (data-lead in the page) and some notes beside
+   it, on the page's own color, and everything after it is loose on the page. On the home page the
+   ink grows out of the orb into the picture's exact place, turned the same way, and the picture
+   develops on it like a Polaroid; then the rest of the page comes in around it (script.js:
+   LEADING). */
+.lead-page .case-body,
+.case.is-lead .case-body { padding-top: calc(var(--panel-top) + 1rem); }
+.back-link {
+  display: inline-flex;
+  gap: 0.45em;
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+.back-link:hover { color: var(--fg); }
+.back-link .arrow { transition: translate 0.4s var(--ease); }
+.back-link:hover .arrow { translate: -3px 0; }
+
+/* The picture with its notes beside it, when there's room: a row that wraps. Each part asks for a
+   width (flex-basis: the picture 21rem, the notes at least 15rem); if both don't fit across the column
+   with the gap between, the notes drop onto a line of their own under the picture instead of being
+   squeezed into a sliver. (The column is narrower on mid-sized screens, where it keeps clear of your
+   name and the links in the header, so this happens on a laptop too, not just a phone.) */
+.lead-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 2rem 2.75rem; /* (between lines, then side by side) */
+  margin: 2rem 0 0;
+}
+/* the picture: a 4:5 print, turned by --tilt (the ink reads the turn, and its corners, from here) */
+.lead { flex: 0 1 21rem; margin: 0; aspect-ratio: 4 / 5; rotate: var(--tilt, 0deg); }
+.lead-notes { flex: 1 1 15rem; }
+.lead img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 6px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.16);
+}
+.lead-notes { padding-bottom: 0.4rem; }
+.lead-notes .d-title { margin: 0 0 1rem; font-size: 1.5rem; }
+.lead-notes .d-meta { margin: 0 0 0.75rem; }
+.lead-notes .d-sum { margin: 0; max-width: 28ch; font-size: 0.95rem; color: var(--fg); }
+@media (max-width: 560px) {
+  .lead-head { gap: 1.75rem; margin-top: 1.5rem; }
+  .lead { flex-basis: 86%; } /* (not quite the screen's width: it reads as put there, not as a banner) */
+}
+.lead-head + .block { margin-top: 6rem; }
+
+/* the posts, lying on the page itself: the table is just a stretch of the page, wider than the
+   words (like the picture pairs: see .case-pair) */
+.table {
+  --wide: var(--case-wide, min(1080px, 100vw - 3rem));
+  position: relative;
+  width: var(--wide);
+  margin-inline: calc((100% - var(--wide)) / 2);
+  height: clamp(26rem, 55vw, 38rem);
+}
+@media (max-width: 560px) { .table { height: 36rem; } }
+.table .scatter { inset: 0; }
+/* (here the sheets behind each cover are the page's greys, not the ink's) */
+.table .issue .stack::before { background: color-mix(in srgb, var(--fg) 12%, var(--bg)); }
+.table .issue .stack::after  { background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }
+.table .issue .photo { background: color-mix(in srgb, var(--fg) 8%, var(--bg)); color: var(--muted); }
+.table .issue:focus-visible { outline-color: var(--fg); }
+.table-note { margin: 1rem 0 0; font-size: 0.8rem; color: var(--muted); }
+
+/* On the home page. Arriving: the ink is on its way to the picture's place, so the page is
+   see-through and everything in it waits, the picture too. Developing: the ink is there, and the
+   picture comes up on it. Then the rest of the page comes in around it, the notes first. Leaving
+   is the same the other way round: the page goes, the picture fades back into the ink, and the ink
+   folds back into the orb. */
+.case.is-lead .case-hero { display: none; }
+.case.is-lead .case-rest { transition: background-color 0.5s ease; }
+.case.is-lead.is-arriving .case-rest,
+.case.is-lead.is-leaving .case-rest { background-color: transparent; }
+/* (while it's see-through it lets taps through too: a tap on the orb then takes it straight back) */
+.case.is-lead.is-arriving .case-rest,
+.case.is-lead.is-leaving .case-rest { pointer-events: none; }
+.case.is-lead .lead img { transition: opacity 0.45s ease; }
+.case.is-lead.is-arriving:not(.is-developing) .lead img,
+.case.is-lead.is-undeveloping .lead img { opacity: 0; }
+.case.is-lead .lead-notes,
+.case.is-lead .back-link,
+.case.is-lead .case-body > :not(.lead-head, .back-link),
+.case.is-lead .site-footer { transition: opacity 0.6s ease, translate 0.9s var(--ease); }
+/* (the sections' own rise as a page opens would win over the waiting: an animation beats a style. Here
+   the page's coming in is this fade instead.) */
+.case.is-lead .case-body > .block { animation: none; }
+.case.is-lead .back-link { transition-delay: 0.1s; }
+.case.is-lead .case-body > :not(.lead-head, .back-link),
+.case.is-lead .site-footer { transition-delay: 0.2s; }
+.case.is-lead.is-arriving .lead-notes,
+.case.is-lead.is-arriving .back-link,
+.case.is-lead.is-arriving .case-body > :not(.lead-head, .back-link),
+.case.is-lead.is-arriving .site-footer,
+.case.is-lead.is-leaving .lead-notes,
+.case.is-lead.is-leaving .back-link,
+.case.is-lead.is-leaving .case-body > :not(.lead-head, .back-link),
+.case.is-lead.is-leaving .site-footer { opacity: 0; translate: 0 14px; }
+.case.is-lead.is-leaving .lead-notes,
+.case.is-lead.is-leaving .back-link,
+.case.is-lead.is-leaving .case-body > :not(.lead-head, .back-link),
+.case.is-lead.is-leaving .site-footer { transition-duration: 0.25s; transition-delay: 0s; }
+.case.is-lead.is-leaving .lead img { transition: opacity 0.35s ease; }
+/* (the card under the orb goes as the ink sets off, and comes back as it returns) */
+.orb-wrap.is-docked.is-informed.is-leading .detail-card { opacity: 0; pointer-events: none; }
+/* (and no scroll bar while it comes and goes, so the page can't change width under the ink) */
+html.lead-moving { scrollbar-width: none; }
+html.lead-moving::-webkit-scrollbar { display: none; }
 
 /* a project's page: the header sits at the top like the home page's, so the panel lands in the same
    place as it does there */

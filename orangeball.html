@@ -7,313 +7,318 @@
 <link rel="icon" href="favicon.ico?v=4" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=4">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
-<link rel="stylesheet" href="style.css?v=20261393">
+<link rel="stylesheet" href="style.css?v=20261399">
 <script>try{localStorage.removeItem("theme");var t=sessionStorage.getItem("theme")}catch(e){}if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 </head>
 <!-- A project's own page (its card on projects.html and its orb both link here).
-     It starts with the same black panel as the project's preview on the home page. When you scroll
-     down from that preview, the home page loads in the rest of this page (everything in .case-body)
-     underneath it. So keep the panel's name, line and summary the same as this project's entry in
-     PROJECTS in script.js, and put the project's main picture or video in .panel-media in place of
-     its words, e.g. <img src="images/orangeball.jpg" alt="Orangeball"> (and the same file in PROJECTS' image).
-     (Orangeball's panel holds its posts instead, the work itself: see the comment in .panel-media.
-     Whatever is in this page's .panel-media also shows in its panel on the home page.)
-     Everything below is a placeholder: swap the text, and put <img src="images/..." alt="..."> inside
-     each .photo. Set a box's shape with --r (width / height: 3/2 wide, 4/5 tall, 1 square).
+     It opens on its lead picture (the element with data-lead): on the home page the ink grows out
+     of the orb into exactly that picture's place, and the page comes in around it. Any picture can
+     be the lead: give it data-lead, and --tilt to turn it a little, the way a photo taped into a
+     notebook sits (the ink turns to match). Keep its name, line and summary the same as this
+     project's entry in PROJECTS in script.js. The home page loads in everything in .case-body.
+     Set a box's shape with --r (width / height: 3/2 wide, 4/5 tall, 1 square).
      data-section keeps "projects" lit in the header. -->
-<body class="case-page" data-section="projects.html">
+<body class="case-page lead-page" data-section="projects.html">
 
 <a class="masthead" href="index.html" aria-label="Michael Ottiger"><span class="name-art"></span></a>
-
-<section class="case-hero" aria-label="Orangeball">
-  <div class="panel-media">
-    <!-- The posts, scattered across the panel like prints on a table: everything Orangeball made,
-         all at once. Drag them around (on a phone, hold one for a moment first); a tap opens a post
-         to read through its slides (swipe, the arrow keys, or tap the right or left side of a slide).
-         Each post's pictures are in images/orangeball/<its name>/: 01.jpg, 02.jpg, ... are its slides
-         (1080 x 1350), and cover.jpg is a small copy of the first one, for the pile. data-full is the
-         full-size first slide, which the reader swaps in when the post opens. The slides after the
-         cover go in the <template> (the browser doesn't load what's in a template until the post is
-         opened). The caption is the title the post opens with; it's hidden on the pile.
-         The first post here is dealt first, so the last one lies on top. The more posts there are,
-         the smaller the prints, so they all fit (their biggest size: --tw in style.css).
-         Square posts: put style="--ratio: 1" on .scatter. -->
-    <div class="scatter">
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/built-to-survive/cover.jpg" data-full="images/orangeball/built-to-survive/01.jpg" alt="Built to Survive: cover"></div></div>
-        <figcaption>Built to Survive</figcaption>
-        <template>
-          <img src="images/orangeball/built-to-survive/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/built-to-survive/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/built-to-survive/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/built-to-survive/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/built-to-survive/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/built-to-survive/07.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/dogwalk/cover.jpg" data-full="images/orangeball/dogwalk/01.jpg" alt="Dogwalk: cover"></div></div>
-        <figcaption>Dogwalk</figcaption>
-        <template>
-          <img src="images/orangeball/dogwalk/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/dogwalk/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/dogwalk/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/dogwalk/05.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/nba-finals/cover.jpg" data-full="images/orangeball/nba-finals/01.jpg" alt="The 2026 NBA Finals: cover"></div></div>
-        <figcaption>The 2026 NBA Finals</figcaption>
-        <template>
-          <img src="images/orangeball/nba-finals/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/nba-finals/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/nba-finals/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/nba-finals/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/nba-finals/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/nba-finals/07.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/seeing-double/cover.jpg" data-full="images/orangeball/seeing-double/01.jpg" alt="Seeing Double: cover"></div></div>
-        <figcaption>Seeing Double</figcaption>
-        <template>
-          <img src="images/orangeball/seeing-double/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/seeing-double/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/seeing-double/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/seeing-double/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/seeing-double/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/seeing-double/07.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/game-1/cover.jpg" data-full="images/orangeball/game-1/01.jpg" alt="Game 1: cover"></div></div>
-        <figcaption>Game 1</figcaption>
-        <template>
-          <img src="images/orangeball/game-1/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-1/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-1/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-1/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-1/06.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/dpoy-ranked/cover.jpg" data-full="images/orangeball/dpoy-ranked/01.jpg" alt="DPOY Ranked: cover"></div></div>
-        <figcaption>DPOY Ranked</figcaption>
-        <template>
-          <img src="images/orangeball/dpoy-ranked/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/dpoy-ranked/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/dpoy-ranked/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/dpoy-ranked/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/dpoy-ranked/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/dpoy-ranked/07.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/making-of-an-assassin/cover.jpg" data-full="images/orangeball/making-of-an-assassin/01.jpg" alt="The Making of an Assassin: cover"></div></div>
-        <figcaption>The Making of an Assassin</figcaption>
-        <template>
-          <img src="images/orangeball/making-of-an-assassin/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/making-of-an-assassin/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/making-of-an-assassin/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/making-of-an-assassin/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/making-of-an-assassin/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/making-of-an-assassin/07.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/making-of-an-assassin/08.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/altitude-sickness/cover.jpg" data-full="images/orangeball/altitude-sickness/01.jpg" alt="Altitude Sickness: cover"></div></div>
-        <figcaption>Altitude Sickness</figcaption>
-        <template>
-          <img src="images/orangeball/altitude-sickness/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/altitude-sickness/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/altitude-sickness/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/altitude-sickness/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/altitude-sickness/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/altitude-sickness/07.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/harden-hall-of-famer/cover.jpg" data-full="images/orangeball/harden-hall-of-famer/01.jpg" alt="Is James Harden Really a Hall of Famer?: cover"></div></div>
-        <figcaption>Is James Harden Really a Hall of Famer?</figcaption>
-        <template>
-          <img src="images/orangeball/harden-hall-of-famer/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/harden-hall-of-famer/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/harden-hall-of-famer/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/harden-hall-of-famer/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/harden-hall-of-famer/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/harden-hall-of-famer/07.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/harden-hall-of-famer/08.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/knicks-sixers/cover.jpg" data-full="images/orangeball/knicks-sixers/01.jpg" alt="Knicks vs. Sixers: cover"></div></div>
-        <figcaption>Knicks vs. Sixers</figcaption>
-        <template>
-          <img src="images/orangeball/knicks-sixers/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/knicks-sixers/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/knicks-sixers/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/knicks-sixers/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/knicks-sixers/06.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/brooklyn-contract-machine/cover.jpg" data-full="images/orangeball/brooklyn-contract-machine/01.jpg" alt="The Brooklyn Contract Machine: cover"></div></div>
-        <figcaption>The Brooklyn Contract Machine</figcaption>
-        <template>
-          <img src="images/orangeball/brooklyn-contract-machine/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/brooklyn-contract-machine/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/brooklyn-contract-machine/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/brooklyn-contract-machine/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/brooklyn-contract-machine/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/brooklyn-contract-machine/07.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/brooklyn-contract-machine/08.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/brooklyn-contract-machine/09.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/mip-ranked/cover.jpg" data-full="images/orangeball/mip-ranked/01.jpg" alt="MIP Ranked: cover"></div></div>
-        <figcaption>MIP Ranked</figcaption>
-        <template>
-          <img src="images/orangeball/mip-ranked/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/mip-ranked/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/mip-ranked/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/mip-ranked/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/mip-ranked/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/mip-ranked/07.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/drafting-historically/cover.jpg" data-full="images/orangeball/drafting-historically/01.jpg" alt="Drafting Historically: cover"></div></div>
-        <figcaption>Drafting Historically</figcaption>
-        <template>
-          <img src="images/orangeball/drafting-historically/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/07.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/08.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/09.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/10.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/11.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/12.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/13.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/14.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/drafting-historically/15.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/western-conference-finals/cover.jpg" data-full="images/orangeball/western-conference-finals/01.jpg" alt="The Western Conference Finals: cover"></div></div>
-        <figcaption>The Western Conference Finals</figcaption>
-        <template>
-          <img src="images/orangeball/western-conference-finals/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/western-conference-finals/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/western-conference-finals/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/western-conference-finals/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/western-conference-finals/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/western-conference-finals/07.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/the-stakes/cover.jpg" data-full="images/orangeball/the-stakes/01.jpg" alt="The Stakes: cover"></div></div>
-        <figcaption>The Stakes</figcaption>
-        <template>
-          <img src="images/orangeball/the-stakes/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/the-stakes/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/the-stakes/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/the-stakes/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/the-stakes/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/the-stakes/07.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/the-stakes/08.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/the-stakes/09.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/hidden-stars/cover.jpg" data-full="images/orangeball/hidden-stars/01.jpg" alt="The Hidden Stars of Round 1: cover"></div></div>
-        <figcaption>The Hidden Stars of Round 1</figcaption>
-        <template>
-          <img src="images/orangeball/hidden-stars/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/hidden-stars/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/hidden-stars/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/hidden-stars/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/hidden-stars/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/hidden-stars/07.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/game-2/cover.jpg" data-full="images/orangeball/game-2/01.jpg" alt="The Makings of Game 2: cover"></div></div>
-        <figcaption>The Makings of Game 2</figcaption>
-        <template>
-          <img src="images/orangeball/game-2/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-2/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-2/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-2/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-2/06.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/warriors-future/cover.jpg" data-full="images/orangeball/warriors-future/01.jpg" alt="Did Draymond Green Ruin the Future of Golden State?: cover"></div></div>
-        <figcaption>Did Draymond Green Ruin the Future of Golden State?</figcaption>
-        <template>
-          <img src="images/orangeball/warriors-future/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/warriors-future/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/warriors-future/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/warriors-future/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/warriors-future/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/warriors-future/07.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/warriors-future/08.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/roty-ranked/cover.jpg" data-full="images/orangeball/roty-ranked/01.jpg" alt="ROTY Ranked: cover"></div></div>
-        <figcaption>ROTY Ranked</figcaption>
-        <template>
-          <img src="images/orangeball/roty-ranked/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/roty-ranked/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/roty-ranked/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/roty-ranked/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/roty-ranked/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/roty-ranked/07.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/freshmen-firepower/cover.jpg" data-full="images/orangeball/freshmen-firepower/01.jpg" alt="San Antonio&#x27;s Freshmen Firepower: cover"></div></div>
-        <figcaption>San Antonio&#x27;s Freshmen Firepower</figcaption>
-        <template>
-          <img src="images/orangeball/freshmen-firepower/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/freshmen-firepower/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/freshmen-firepower/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/freshmen-firepower/05.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-      <figure class="issue">
-        <div class="stack"><div class="photo"><img src="images/orangeball/game-3/cover.jpg" data-full="images/orangeball/game-3/01.jpg" alt="The Makings of Game 3: cover"></div></div>
-        <figcaption>The Makings of Game 3</figcaption>
-        <template>
-          <img src="images/orangeball/game-3/02.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-3/03.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-3/04.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-3/05.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-3/06.jpg?v=2" alt="" loading="lazy">
-          <img src="images/orangeball/game-3/07.jpg?v=2" alt="" loading="lazy">
-        </template>
-      </figure>
-    </div>
-  </div>
-  <div class="detail-card">
-    <!-- the logo in place of the name, as on the home page's panel (logo in PROJECTS, script.js):
-         a stencil the site paints in the text's color (see .d-logo in style.css); --ar is its width / height -->
-    <h1 class="d-title"><span class="d-logo" role="img" aria-label="Orangeball" style="--src: url(images/orangeball/logo.svg); --ar: 797 / 217"></span></h1>
-    <p class="d-meta">Graphic design &amp; data&nbsp;analysis&nbsp;&middot;&nbsp;2026</p>
-    <p class="d-sum">NBA statistical analysis, presented through editorial design.</p>
-    <a class="d-link" href="#more"><span>view project</span> <span class="arrow">&rarr;</span></a>
-  </div>
-</section>
 
 <div class="case-rest" id="more">
   <div class="page">
     <main class="case-body">
+      <a class="back-link" href="projects.html"><span class="arrow">&larr;</span> all projects</a>
+
+      <!-- The lead: the picture the ink lands on, and the notes beside it. -->
+      <header class="lead-head">
+        <figure class="lead" data-lead style="--tilt: -2deg">
+          <img src="images/orangeball/knicks-sixers/01.jpg" alt="Orangeball's Knicks vs. Sixers post: its cover">
+        </figure>
+        <div class="lead-notes">
+          <h1 class="d-title"><span class="d-logo" role="img" aria-label="Orangeball" style="--src: url(images/orangeball/logo.svg); --ar: 797 / 217"></span></h1>
+          <p class="d-meta">Graphic design &amp; data&nbsp;analysis&nbsp;&middot;&nbsp;2026</p>
+          <p class="d-sum">NBA statistical analysis, presented through editorial design.</p>
+        </div>
+      </header>
+
+      <!-- Every post, scattered on the page like prints on a table. Drag them around (on a phone,
+           hold one for a moment first); a tap opens a post to read through its slides (swipe, the
+           arrow keys, or tap the right or left side of a slide).
+           Each post's pictures are in images/orangeball/<its name>/: 01.jpg, 02.jpg, ... are its slides
+           (1080 x 1350), and cover.jpg is a small copy of the first one, for the pile. data-full is the
+           full-size first slide, which the reader swaps in when the post opens. The slides after the
+           cover go in the <template> (the browser doesn't load what's in a template until the post is
+           opened). The caption is the title the post opens with; it's hidden on the pile.
+           The first post here is dealt first, so the last one lies on top. The more posts there are,
+           the smaller the prints, so they all fit (their biggest size: --tw in style.css).
+           Square posts: put style="--ratio: 1" on .scatter. -->
+      <section class="block">
+        <span class="label">Every post</span>
+        <div class="table">
+          <div class="scatter">
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/built-to-survive/cover.jpg" data-full="images/orangeball/built-to-survive/01.jpg" alt="Built to Survive: cover"></div></div>
+              <figcaption>Built to Survive</figcaption>
+              <template>
+                <img src="images/orangeball/built-to-survive/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/built-to-survive/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/built-to-survive/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/built-to-survive/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/built-to-survive/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/built-to-survive/07.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/dogwalk/cover.jpg" data-full="images/orangeball/dogwalk/01.jpg" alt="Dogwalk: cover"></div></div>
+              <figcaption>Dogwalk</figcaption>
+              <template>
+                <img src="images/orangeball/dogwalk/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/dogwalk/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/dogwalk/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/dogwalk/05.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/nba-finals/cover.jpg" data-full="images/orangeball/nba-finals/01.jpg" alt="The 2026 NBA Finals: cover"></div></div>
+              <figcaption>The 2026 NBA Finals</figcaption>
+              <template>
+                <img src="images/orangeball/nba-finals/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/nba-finals/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/nba-finals/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/nba-finals/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/nba-finals/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/nba-finals/07.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/seeing-double/cover.jpg" data-full="images/orangeball/seeing-double/01.jpg" alt="Seeing Double: cover"></div></div>
+              <figcaption>Seeing Double</figcaption>
+              <template>
+                <img src="images/orangeball/seeing-double/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/seeing-double/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/seeing-double/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/seeing-double/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/seeing-double/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/seeing-double/07.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/game-1/cover.jpg" data-full="images/orangeball/game-1/01.jpg" alt="Game 1: cover"></div></div>
+              <figcaption>Game 1</figcaption>
+              <template>
+                <img src="images/orangeball/game-1/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-1/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-1/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-1/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-1/06.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/dpoy-ranked/cover.jpg" data-full="images/orangeball/dpoy-ranked/01.jpg" alt="DPOY Ranked: cover"></div></div>
+              <figcaption>DPOY Ranked</figcaption>
+              <template>
+                <img src="images/orangeball/dpoy-ranked/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/dpoy-ranked/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/dpoy-ranked/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/dpoy-ranked/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/dpoy-ranked/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/dpoy-ranked/07.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/making-of-an-assassin/cover.jpg" data-full="images/orangeball/making-of-an-assassin/01.jpg" alt="The Making of an Assassin: cover"></div></div>
+              <figcaption>The Making of an Assassin</figcaption>
+              <template>
+                <img src="images/orangeball/making-of-an-assassin/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/making-of-an-assassin/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/making-of-an-assassin/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/making-of-an-assassin/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/making-of-an-assassin/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/making-of-an-assassin/07.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/making-of-an-assassin/08.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/altitude-sickness/cover.jpg" data-full="images/orangeball/altitude-sickness/01.jpg" alt="Altitude Sickness: cover"></div></div>
+              <figcaption>Altitude Sickness</figcaption>
+              <template>
+                <img src="images/orangeball/altitude-sickness/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/altitude-sickness/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/altitude-sickness/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/altitude-sickness/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/altitude-sickness/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/altitude-sickness/07.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/harden-hall-of-famer/cover.jpg" data-full="images/orangeball/harden-hall-of-famer/01.jpg" alt="Is James Harden Really a Hall of Famer?: cover"></div></div>
+              <figcaption>Is James Harden Really a Hall of Famer?</figcaption>
+              <template>
+                <img src="images/orangeball/harden-hall-of-famer/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/harden-hall-of-famer/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/harden-hall-of-famer/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/harden-hall-of-famer/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/harden-hall-of-famer/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/harden-hall-of-famer/07.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/harden-hall-of-famer/08.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/knicks-sixers/cover.jpg" data-full="images/orangeball/knicks-sixers/01.jpg" alt="Knicks vs. Sixers: cover"></div></div>
+              <figcaption>Knicks vs. Sixers</figcaption>
+              <template>
+                <img src="images/orangeball/knicks-sixers/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/knicks-sixers/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/knicks-sixers/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/knicks-sixers/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/knicks-sixers/06.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/brooklyn-contract-machine/cover.jpg" data-full="images/orangeball/brooklyn-contract-machine/01.jpg" alt="The Brooklyn Contract Machine: cover"></div></div>
+              <figcaption>The Brooklyn Contract Machine</figcaption>
+              <template>
+                <img src="images/orangeball/brooklyn-contract-machine/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/brooklyn-contract-machine/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/brooklyn-contract-machine/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/brooklyn-contract-machine/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/brooklyn-contract-machine/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/brooklyn-contract-machine/07.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/brooklyn-contract-machine/08.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/brooklyn-contract-machine/09.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/mip-ranked/cover.jpg" data-full="images/orangeball/mip-ranked/01.jpg" alt="MIP Ranked: cover"></div></div>
+              <figcaption>MIP Ranked</figcaption>
+              <template>
+                <img src="images/orangeball/mip-ranked/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/mip-ranked/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/mip-ranked/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/mip-ranked/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/mip-ranked/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/mip-ranked/07.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/drafting-historically/cover.jpg" data-full="images/orangeball/drafting-historically/01.jpg" alt="Drafting Historically: cover"></div></div>
+              <figcaption>Drafting Historically</figcaption>
+              <template>
+                <img src="images/orangeball/drafting-historically/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/07.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/08.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/09.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/10.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/11.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/12.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/13.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/14.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/drafting-historically/15.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/western-conference-finals/cover.jpg" data-full="images/orangeball/western-conference-finals/01.jpg" alt="The Western Conference Finals: cover"></div></div>
+              <figcaption>The Western Conference Finals</figcaption>
+              <template>
+                <img src="images/orangeball/western-conference-finals/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/western-conference-finals/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/western-conference-finals/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/western-conference-finals/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/western-conference-finals/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/western-conference-finals/07.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/the-stakes/cover.jpg" data-full="images/orangeball/the-stakes/01.jpg" alt="The Stakes: cover"></div></div>
+              <figcaption>The Stakes</figcaption>
+              <template>
+                <img src="images/orangeball/the-stakes/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/the-stakes/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/the-stakes/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/the-stakes/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/the-stakes/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/the-stakes/07.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/the-stakes/08.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/the-stakes/09.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/hidden-stars/cover.jpg" data-full="images/orangeball/hidden-stars/01.jpg" alt="The Hidden Stars of Round 1: cover"></div></div>
+              <figcaption>The Hidden Stars of Round 1</figcaption>
+              <template>
+                <img src="images/orangeball/hidden-stars/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/hidden-stars/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/hidden-stars/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/hidden-stars/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/hidden-stars/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/hidden-stars/07.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/game-2/cover.jpg" data-full="images/orangeball/game-2/01.jpg" alt="The Makings of Game 2: cover"></div></div>
+              <figcaption>The Makings of Game 2</figcaption>
+              <template>
+                <img src="images/orangeball/game-2/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-2/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-2/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-2/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-2/06.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/warriors-future/cover.jpg" data-full="images/orangeball/warriors-future/01.jpg" alt="Did Draymond Green Ruin the Future of Golden State?: cover"></div></div>
+              <figcaption>Did Draymond Green Ruin the Future of Golden State?</figcaption>
+              <template>
+                <img src="images/orangeball/warriors-future/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/warriors-future/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/warriors-future/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/warriors-future/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/warriors-future/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/warriors-future/07.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/warriors-future/08.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/roty-ranked/cover.jpg" data-full="images/orangeball/roty-ranked/01.jpg" alt="ROTY Ranked: cover"></div></div>
+              <figcaption>ROTY Ranked</figcaption>
+              <template>
+                <img src="images/orangeball/roty-ranked/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/roty-ranked/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/roty-ranked/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/roty-ranked/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/roty-ranked/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/roty-ranked/07.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/freshmen-firepower/cover.jpg" data-full="images/orangeball/freshmen-firepower/01.jpg" alt="San Antonio&#x27;s Freshmen Firepower: cover"></div></div>
+              <figcaption>San Antonio&#x27;s Freshmen Firepower</figcaption>
+              <template>
+                <img src="images/orangeball/freshmen-firepower/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/freshmen-firepower/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/freshmen-firepower/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/freshmen-firepower/05.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+            <figure class="issue">
+              <div class="stack"><div class="photo"><img src="images/orangeball/game-3/cover.jpg" data-full="images/orangeball/game-3/01.jpg" alt="The Makings of Game 3: cover"></div></div>
+              <figcaption>The Makings of Game 3</figcaption>
+              <template>
+                <img src="images/orangeball/game-3/02.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-3/03.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-3/04.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-3/05.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-3/06.jpg?v=2" alt="" loading="lazy">
+                <img src="images/orangeball/game-3/07.jpg?v=2" alt="" loading="lazy">
+              </template>
+            </figure>
+          </div>
+        </div>
+        <p class="table-note">Pick one up and move it, or tap one to read it.</p>
+      </section>
+
       <section class="block">
         <span class="label">Tools</span>
         <ul class="pebbles"><li>Tool</li><li>Tool</li></ul>
@@ -351,6 +356,6 @@
 
   <footer class="site-footer"><p class="now" data-now></p>&copy; <span data-year></span> Michael Ottiger</footer>
 </div>
-<script src="script.js?v=20261393"></script>
+<script src="script.js?v=20261399"></script>
 </body>
 </html>
