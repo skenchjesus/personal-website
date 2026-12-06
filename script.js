@@ -1025,6 +1025,7 @@ const banner = { narrow: false, onChange: null };
   const MIN_TEXT = 472;     // (the other pages' column: the narrowest worth reading beside the header)
   const GAP = 24;           // (between the column and your name or the links)
   const CASE_TEXT = 720, CASE_WIDE = 1080; // (a case study's text and pictures at their widest: style.css)
+  const PILE_WIDE = 940;    // (the post pile's table at its widest: .table in style.css)
   const MIN_HANG = 60;      // (pictures hang out past the text by at least this much a side, or not at all)
   const root = document.documentElement;
   const measure = () => {
@@ -1046,8 +1047,13 @@ const banner = { narrow: false, onChange: null };
     const text = Math.min(CASE_TEXT, room);
     let wide = Math.min(CASE_WIDE, room);
     if (wide - text < 2 * MIN_HANG) wide = text;
+    // the post pile goes wider still: past your name and the links too (the header gets out of its
+    // way instead: see headerOnScroll), just not to the screen's edges
+    let pile = Math.min(PILE_WIDE, vw - 48);
+    if (pile - text < 2 * MIN_HANG) pile = text;
     root.style.setProperty("--room", room + "px");
     root.style.setProperty("--case-wide", wide + "px");
+    root.style.setProperty("--pile-wide", pile + "px");
     if (narrow !== banner.narrow) { banner.narrow = narrow; if (banner.onChange) banner.onChange(); }
   };
   // Measured once the whole script has run (your handwritten name is put in further down), and again
@@ -1094,10 +1100,26 @@ const banner = { narrow: false, onChange: null };
     head.classList.toggle("is-tucked", on);
     bar.classList.toggle("is-tucked", on); // (the bar slides with it)
   };
+  // On a wide screen the words keep clear of the header, but a project's post pile is let out wider
+  // (see .table in style.css), wide enough to reach in under your name or the links. So while the pile
+  // is passing under the header, the header does what it does on a narrow screen: out of the way going
+  // down, back with its bar going up. (It starts a little before the pile gets there: LEAD px.)
+  const LEAD = 40;
+  const nameArt = head.querySelector(".name-art"), links = head.querySelector(".name-menu ul");
+  const pileUnder = () => {
+    if (!nameArt || !links) return false;
+    const band = head.offsetHeight + 12 + LEAD;
+    const n = nameArt.getBoundingClientRect(), m = links.getBoundingClientRect();
+    for (const t of document.querySelectorAll(".table")) {
+      const r = t.getBoundingClientRect();
+      if (r.top < band && r.bottom > -LEAD && (r.left < n.right + 12 || r.right > m.left - 12)) return true;
+    }
+    return false;
+  };
   addEventListener("scroll", () => {
     const y = scrollY;
     const dy = y - lastY;
-    if (!banner.narrow || y < 60) {             // (wide, or at the top: shown, with no bar)
+    if ((!banner.narrow && !pileUnder()) || y < 60) { // (wide, or at the top: shown, with no bar)
       tuck(false);
       bar.classList.remove("is-on");
       lastY = y;
@@ -2302,11 +2324,14 @@ const smoothly = reduceMotion ? "instant" : "smooth";
 
 // The rest of a project's page (its .case-body), fetched the first time it's needed. (Opened from a
 // file rather than a web server, the browser won't fetch it: then "view project" opens the page.)
+// cache: "no-cache" doesn't mean it's never kept: the browser still keeps its copy, but asks the
+// server first whether the page has changed since (a tiny "not modified" answer if it hasn't). Without
+// it, a browser that had the page from an earlier visit could show that old copy here.
 const caseCache = {};
 const caseData = {}; // (the same, once it's in: what loadCase found, or null if it couldn't load it)
 function loadCase(href) {
   if (!caseCache[href]) {
-    caseCache[href] = fetch(href)
+    caseCache[href] = fetch(href, { cache: "no-cache" })
       .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
       .then((html) => {
         const doc = new DOMParser().parseFromString(html, "text/html");

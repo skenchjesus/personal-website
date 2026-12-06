@@ -998,15 +998,22 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .lead-head + .block { margin-top: 6rem; }
 
 /* the posts, lying on the page itself: the table is just a stretch of the page, wider than the
-   words (like the picture pairs: see .case-pair) */
+   words (like the picture pairs: see .case-pair).
+   It's always the same shape, 940 x 608 (smaller screens get a smaller copy), so the posts are
+   always dealt the same way: four loose rows, 6, 5, 5 and 5, each tucked a little under the next.
+   (script.js deals them for the table's size: see scatter.) --pile-wide (script.js: bannerClearance)
+   is how wide it may go. Unlike the picture pairs it doesn't stay clear of your name and the links,
+   or on a laptop it would be squeezed to the column's width: the header tucks away instead while the
+   pile passes under it (headerOnScroll). A phone gets a tall table of its own. */
 .table {
-  --wide: var(--case-wide, min(1080px, 100vw - 3rem));
+  --wide: var(--pile-wide, min(940px, 100vw - 3rem));
   position: relative;
   width: var(--wide);
   margin-inline: calc((100% - var(--wide)) / 2);
-  height: clamp(26rem, 55vw, 38rem);
+  aspect-ratio: 940 / 608;
+  min-height: 26rem;
 }
-@media (max-width: 560px) { .table { height: 36rem; } }
+@media (max-width: 560px) { .table { aspect-ratio: auto; height: 36rem; } }
 .table .scatter { inset: 0; }
 /* (here the sheets behind each cover are the page's greys, not the ink's) */
 .table .issue .stack::before { background: color-mix(in srgb, var(--fg) 12%, var(--bg)); }
