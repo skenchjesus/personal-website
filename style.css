@@ -1,6 +1,7 @@
 /* Quiet, airy, flat.
    Small type, one narrow column, generous space, no borders.
-   Black + white; the one color is orange, on the page links when you point at one. */
+   Black + white; the one color is orange, on the page links when you point at one (and the
+   light/dark dot's own two, yellow and purple, when you point at it). */
 
 /* Light mode: black ink on white. Dark mode (below): white ink on black. */
 :root {
@@ -14,6 +15,11 @@
   --hot: #ff5c00;       /* orange: a page link you're pointing at */
   --x-hot: #00a3ff;     /* ...its inverting version (white minus the orange; it looks orange on the page;
                            wide-color screens get their own version below the dark colors) */
+  /* the light/dark dot, pointed at: the color of the mode a click takes you to. Here (light) that's
+     dark mode, so a sleepy dusk purple; in dark mode, a sunny yellow (below). So each only ever shows
+     on the page it stands out from: yellow would all but vanish on white. */
+  --next-mode: #7c62d6;
+  --x-next-mode: #839d29; /* (white minus the purple, like --x-hot) */
   --accent: #0a0a0c;    /* the ink: the color of the orb, cells and drops */
   --on-ink: #ffffff;     /* text that sits on the ink (the menu labels) */
   --photo-bg: #f4f4f4;   /* photo placeholders */
@@ -26,11 +32,15 @@
   --font-read: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-ui: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --ease: cubic-bezier(0.2, 0.9, 0.3, 1.1);
-  /* type: small capitals come in one size and one letter spacing everywhere (labels, the nav,
-     captions, the clock, hints); 0.65rem (10.4px) is the smallest text on the site */
+  /* type: small capitals come in one size and one letter spacing everywhere (captions, the clock,
+     the date lines, the facts under a project's name); 0.65rem (10.4px) is the smallest text on the
+     site. Sections' titles (.label) and the project names in their orbs are a step up: --caps-lg. */
   --caps: 0.65rem;
-  --caps-lg: 0.72rem;  /* the larger capitals on ink: project names in their orbs, the card label */
+  --caps-lg: 0.72rem;
   --track: 0.16em;
+  /* except the menu (about / projects / contact), the sections' titles (.label) and the tool pills
+     (.pebbles), which are set nearly tight, picked with the tuning panel's slider (?tune on the home page) */
+  --nav-track: 0.015em;
   /* corners: small things (photos, cards) and big things (the expanded panel, an open photo) */
   --r-sm: 14px;
   --r-lg: 24px;
@@ -48,6 +58,8 @@
   --x-fg: #f6f5f3;    /* (on the dark page: the color it should look, plus the page's own color) */
   --x-muted: #94949c;
   --x-hot: #ff660c;   /* (the page's color plus the orange; red can't go past ff, so it shows a hair darker: f55c00) */
+  --next-mode: #ffd23f;   /* sunny yellow: a click brings the light back */
+  --x-next-mode: #ffdc4b; /* (the page's color plus the yellow; red tops out again: it shows f5d23f) */
   --accent: #f1efe9;
   --on-ink: #0a0a0c;
   --photo-bg: #151518;
@@ -60,6 +72,8 @@
 @media (color-gamut: p3) {
   :root { --x-hot: color(display-p3 0.0732 0.5946 0.8288); }
   :root[data-theme="dark"] { --x-hot: color(display-p3 0.9660 0.4446 0.2176); }
+  :root { --x-next-mode: color(display-p3 0.5298 0.6118 0.1879); }
+  :root[data-theme="dark"] { --x-next-mode: color(display-p3 1.0000 0.8694 0.4104); }
 }
 
 * { box-sizing: border-box; }
@@ -83,7 +97,7 @@ a { color: inherit; }
 /* Interface text: the menu, hints, labels, captions, dates and the clock use --font-ui, so the
    reading font can change without making the tiny spaced capitals fussy. */
 .name-menu a, .orb-hint, .orb-tip, .labels a, .now, .site-footer, .label, .meta, .pebbles li,
-.photo, .panel-media, .shot figcaption, .lightbox, .d-meta, .d-link, .card-label {
+.photo, .panel-media, .shot figcaption, .lightbox, .d-meta, .d-link, .lead-facts dt {
   font-family: var(--font-ui);
 }
 
@@ -97,6 +111,18 @@ a { color: inherit; }
   max-width: min(520px, var(--room) + 3rem);
   margin: 0 auto;
   padding: 0 1.5rem;
+}
+
+/* Something only screen readers and search engines see, like a page's title where the page shows
+   none (it's still there to them: it's just one pixel big and clipped away to nothing) */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* ---------- Masthead ---------- */
@@ -137,14 +163,21 @@ h2 {
 p { margin: 0 0 1.25rem; max-width: 46ch; }
 .muted { color: var(--muted); }
 
+/* A section's title ("Overview", "The archive", "Now"...): spaced capitals like the small grey
+   details (the facts under a project's name, captions, dates), but a step up from them, so a new
+   section never reads as one more detail: a little bigger, a little heavier, and in full ink
+   rather than grey. No rule or line marks the sections off: the open room between them does that,
+   which keeps the page loose rather than boxed in. (Each is an <h2>, so screen readers and search
+   engines can see the page's sections and jump between them.) */
 .label {
   display: block;
-  margin-bottom: 1.25rem;
-  font-size: var(--caps);
-  font-weight: 500;
-  letter-spacing: var(--track);
+  margin: 0 0 1.25rem;
+  font-size: var(--caps-lg);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: var(--nav-track);  /* (nearly tight, the same as the menu's: see --nav-track at the top) */
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--fg);
 }
 
 /* Status: tiny pulsing dot */
@@ -189,41 +222,39 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .photo.wide { aspect-ratio: 3 / 2; }
 .photo.square { aspect-ratio: 1; }
 
-/* ---------- Project list ---------- */
-.project {
-  display: block;
+/* ---------- Project index (the projects page) ----------
+   A quiet list: each project is three short lines, the way it introduces itself at the top of its
+   own page (its name, the kind of work in small capitals, one line about it), only smaller. The
+   number sits in a narrow column on the left and the year on the right, so the names line up.
+   Pointing at one fades the others back and nudges it along, like the lists of links on the about
+   and contact pages. */
+.project-index { list-style: none; margin: 3.5rem 0 0; padding: 0; }
+.project-index li + li { margin-top: 2.4rem; }
+.project-index li { scroll-margin-top: 4rem; } /* (a link straight to one stops short of the header) */
+.project-index a {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr auto;
+  align-items: baseline; /* (the number, the name and the year sit on one line) */
   text-decoration: none;
-  transition: opacity 0.3s;
+  transition: opacity 0.25s, translate 0.4s var(--ease);
 }
-.project + .project { margin-top: 6rem; }
-.project { scroll-margin-top: 4rem; }
-.projects:hover .project { opacity: 0.35; }
-.projects .project:hover { opacity: 1; }
-
-.project .meta { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
-.project .photo { margin: 1.5rem 0 0; transition: transform 0.6s var(--ease); }
-.project:hover .photo { transform: scale(1.015); }
-
-/* A fan of covers in a project's box: the panel's color (--accent: black, or pale in dark mode, the
-   same as the panel at the top of the project's page), and three prints on it, the one in the middle
-   (the last) a little bigger and on top. Each starts centered (left/top 50%, pulled back half its own
-   size by translate) and the outer two are pushed out to the sides and turned. Percentages in
-   translate are of the print's own size, so the spread grows and shrinks with the box. */
-.photo.fan { background: var(--accent); }
-.photo.fan img {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 30%;
-  height: auto;
-  aspect-ratio: 4 / 5;
-  border-radius: 4px;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
-  translate: -50% -50%;
+.pi-num, .pi-year, .pi-kind {
+  font-family: var(--font-ui);
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--muted);
 }
-.photo.fan img:nth-child(1) { translate: -138% -47%; rotate: -7deg; }
-.photo.fan img:nth-child(2) { translate: 38% -47%; rotate: 7deg; }
-.photo.fan img:nth-child(3) { width: 34%; }
+.pi-name { font-size: 1rem; font-weight: 600; letter-spacing: -0.005em; line-height: 1.4; }
+.pi-kind, .pi-line { grid-column: 2 / -1; } /* (under the name, from its left edge to the year's right) */
+.pi-kind { margin-top: 0.15rem; line-height: 1.6; }
+.pi-line { margin-top: 0.2rem; max-width: 46ch; color: var(--muted); line-height: 1.6; }
+/* (the others fade only while one is pointed at or tabbed to, not when the pointer is in the gaps) */
+.project-index:has(a:focus-visible) a:not(:focus-visible) { opacity: 0.35; }
+@media (hover: hover) {
+  .project-index:has(a:hover) a:not(:hover) { opacity: 0.35; }
+  .project-index a:hover { translate: 4px 0; }
+}
 
 /* ---------- Screenshots on a project's page ----------
    Each one is a photo in its own shape with a caption. As you scroll to it, it spreads in like a
@@ -247,16 +278,13 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 }
 
 /* the ink-drop reveal (only once script.js has marked the page, so photos never stay hidden without it) */
-.ink-reveal .shot .photo,
-.ink-reveal .project .photo { clip-path: inset(36% 36% round 160px); opacity: 0; }
-.ink-reveal .in .photo,
-.ink-reveal .project.in .photo { animation: ink-drop 1.15s cubic-bezier(0.25, 0.9, 0.3, 1) forwards; }
+.ink-reveal .shot .photo { clip-path: inset(36% 36% round 160px); opacity: 0; }
+.ink-reveal .in .photo { animation: ink-drop 1.15s cubic-bezier(0.25, 0.9, 0.3, 1) forwards; }
 @keyframes ink-drop {
   from { clip-path: inset(36% 36% round 160px); opacity: 0; }
   20%  { opacity: 1; }
   to   { clip-path: inset(0 round 14px); opacity: 1; }
 }
-.project .photo { border-radius: var(--r-sm); }
 
 /* ---------- Lightbox (a project's page): a screenshot grows out of its spot on the page ---------- */
 .lightbox {
@@ -456,8 +484,8 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .issue figcaption { display: none; } /* (its title shows when it's opened) */
 .issue:focus-visible { outline-color: var(--on-ink); }
 
-/* little drops of ink with the label carved out of them, like the project orbs; each one a
-   slightly different pebble, and they squish when you touch them */
+/* little drops of ink with the label carved out of them, like the project orbs. They hold still
+   under the pointer: they're labels, not buttons, and moving would say "click me". */
 .pebbles {
   display: flex;
   flex-wrap: wrap;
@@ -472,34 +500,63 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   color: var(--on-ink);
   font-size: var(--caps);
   font-weight: 600;
-  letter-spacing: var(--track);
+  letter-spacing: var(--nav-track); /* (nearly tight, the same as the menu's: see --nav-track at the top) */
   line-height: 1;
   text-transform: uppercase;
   white-space: nowrap;
   border-radius: 999px; /* round ends (a percentage would make lens-shaped points on a wide pebble) */
 }
-@media (hover: hover) {
-  .pebbles li:hover { animation: squish 0.7s var(--ease); }
-}
-@keyframes squish {
-  30% { scale: 1.12 0.88; }
-  60% { scale: 0.95 1.06; }
-  100% { scale: 1 1; }
-}
-.pebbles.small { margin: 1rem 0 0; gap: 0.4rem; }
-.pebbles.small li { padding: 0.5rem 0.85rem 0.46rem; font-size: var(--caps); }
+/* (the small ones list a project's tools: slim, so they read as tags beside the text rather than as
+   buttons, and don't outweigh it. A touch more room above than below, so the capitals look centered;
+   and not much slimmer than this, or the round ends crowd the first and last letters.) */
+.pebbles.small { margin: 1rem 0 0; gap: 0.35rem; }
+.pebbles.small li { padding: 0.36rem 0.68rem 0.33rem; font-size: var(--caps); }
 
 
-/* ---------- Footer ---------- */
+/* ---------- Footer ----------
+   The time and the ©, in the bottom-right corner of every page (the home page has a clock of its
+   own, fixed in that corner). Its right edge lines up with the menu's at the top (about / projects /
+   contact) and with the corner blob's, so a page opens with your name in the top-left and ends with
+   the time and the © in the bottom-right. It stops short of the very bottom, high enough to clear
+   the blob (.orb-wrap: 56px tall, 24px up from the bottom) with 1.5rem to spare, so at the end of a
+   page the two stack in the corner instead of overlapping. */
 .site-footer {
-  max-width: 520px;
-  margin: 0 auto;
-  padding: 0 1.5rem 3rem;
+  padding: 0 1.5rem calc(24px + 56px + 1.5rem);
+  text-align: right;
   font-size: var(--caps);
   letter-spacing: var(--track);
   text-transform: uppercase;
   color: var(--muted);
 }
+/* A page shorter than the window (Contact, on a big screen) would leave the footer partway up it.
+   So a page with a footer is laid out as a column at least as tall as the window (100dvh: the
+   window's height, as it is right now on a phone, toolbars and all), and margin-top: auto gives
+   the footer all the room left over above it, which pushes it down to the window's foot. On a
+   longer page there's no room left over, and nothing changes.
+   width: 100% keeps the text column its usual width: in a column like this, a box centred with auto
+   margins would otherwise shrink to the width of its words. */
+body:has(> .site-footer) { display: flex; flex-direction: column; min-height: 100dvh; }
+body:has(> .site-footer) > .page { width: 100%; }
+body > .site-footer { margin-top: auto; }
+/* When the blob isn't in that corner (it can be dragged to any of six: see "Six anchors"), the footer
+   comes down into the blob's row instead, so the page ends on one line: the blob on one side, the
+   time and the © on the other, their middles level. 24px + 28px is the middle of a blob at the
+   bottom (24px up, plus half of its 56px). 2.3em is how far the middle of the footer's letters (from
+   the tops of the clock's capitals to the ©'s baseline) sits above the footer's padding, so taking
+   it off puts the two middles at the same height.
+   Only where they fit side by side: from 560px wide with the blob bottom-left (its label, "next: ...
+   ->", reaches about 250px in), from 660px with it bottom-centre (its label goes above it there), and
+   always with it at the top. Narrower than that (a phone) they stack, as in the bottom-right. */
+body:has(> .orb-wrap[data-pos^="top"]) .site-footer { padding-bottom: calc(24px + 28px - 2.3em); }
+@media (min-width: 560px) {
+  body:has(> .orb-wrap[data-pos="bottom-left"]) .site-footer { padding-bottom: calc(24px + 28px - 2.3em); }
+}
+@media (min-width: 660px) {
+  body:has(> .orb-wrap[data-pos="bottom-center"]) .site-footer { padding-bottom: calc(24px + 28px - 2.3em); }
+}
+/* It glides there while the blob slides to its new corner (.orb-moving: see snapTo in script.js), and
+   only then, so it doesn't drift down as a page loads. */
+.orb-moving .site-footer { transition: padding-bottom 0.52s var(--ease); }
 
 /* =========================================================
    THE ORB: a living cell. Tap it and the pages bud off like
@@ -530,34 +587,48 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   padding: 0;
   border: 0;
   background: none;
-  cursor: grab;
+  cursor: pointer; /* (a tap is what it's for; it can still be dragged, and shows grabbing then) */
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
 .orb-wrap.is-dragging .orb { cursor: grabbing; }
 
-/* the little "projects" label beside the floating orb (reading pages), on hover or keyboard focus */
+/* the label beside the floating orb (reading pages): where a tap takes you, "next: Orangeball ->" or
+   "say hello ->", in lowercase like the site's other actions (see THE CORNER ORB'S ONE JOB in
+   script.js). It shows on its own when you arrive and at the end of the page (.is-telling: see
+   TELLING), and whenever you point at the orb or tab to it. It sits on a patch of the page's own
+   color, so it stays readable over the words it floats above. While it shows it's a link too, so
+   tapping the words goes where they say (hidden, it lets taps through to the page under it). It
+   touches the orb's box with no gap (its padding is the room between them), so the pointer can go
+   from the orb onto it without it hiding on the way. */
 .orb-tip {
   position: absolute;
   top: 50%;
   translate: 0 -50%;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: var(--bg);
   white-space: nowrap;
-  font-size: var(--caps);
-  letter-spacing: var(--track);
-  text-transform: uppercase;
+  font-size: 0.8rem;
   color: var(--muted);
+  text-decoration: none;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.25s;
+  transition: opacity 0.3s, color 0.2s;
 }
-.orb-wrap[data-pos$="right"] .orb-tip { right: calc(100% + 2px); }
-.orb-wrap[data-pos$="left"] .orb-tip { left: calc(100% + 2px); }
-.orb-wrap[data-pos="bottom-center"] .orb-tip { top: auto; bottom: calc(100% + 2px); left: 50%; translate: -50% 0; }
-.orb-wrap[data-pos="top-center"] .orb-tip { top: calc(100% + 2px); left: 50%; translate: -50% 0; }
+.orb-tip .arrow { display: inline-block; transition: translate 0.4s var(--ease); }
+.orb-wrap[data-pos$="right"] .orb-tip { right: 100%; }
+.orb-wrap[data-pos$="left"] .orb-tip { left: 100%; }
+.orb-wrap[data-pos="bottom-center"] .orb-tip { top: auto; bottom: 100%; left: 50%; translate: -50% 0; }
+.orb-wrap[data-pos="top-center"] .orb-tip { top: 100%; left: 50%; translate: -50% 0; }
 .orb-wrap.is-inline .orb-tip { display: none; }
-.orb-wrap:not(.is-open):not(.is-docked):not(.is-dragging) .orb:focus-visible + .orb-tip { opacity: 1; }
+.orb-wrap:not(.is-open, .is-docked, .is-dragging).is-telling .orb-tip,
+.orb-wrap:not(.is-open, .is-docked, .is-dragging) .orb:focus-visible + .orb-tip { opacity: 1; pointer-events: auto; }
 @media (hover: hover) {
-  .orb-wrap:not(.is-open):not(.is-docked):not(.is-dragging) .orb:hover + .orb-tip { opacity: 1; }
+  .orb-wrap:not(.is-open, .is-docked, .is-dragging) .orb:hover + .orb-tip,
+  .orb-wrap:not(.is-open, .is-docked, .is-dragging) .orb-tip:hover { opacity: 1; pointer-events: auto; }
+  .orb-wrap .orb:hover + .orb-tip, .orb-tip:hover { color: var(--fg); }
+  .orb-wrap .orb:hover + .orb-tip .arrow, .orb-tip:hover .arrow { translate: 3px 0; }
 }
 .orb-wrap.is-inline .orb { cursor: pointer; }
 
@@ -686,12 +757,11 @@ html:has(.orb-wrap.is-carousel) { touch-action: pan-y; }
 .orb-detail[data-v="above"] .detail-card { bottom: 46px; }
 .orb-detail[data-v="above"] .orb-hint    { bottom: 198px; }
 
+/* (lowercase, not capitals: it's you talking, "click a blob...", not a label) */
 .orb-hint {
   width: max-content; /* one line when it fits; it wraps only on a narrow phone */
   text-wrap: balance;  /* (and then into two even lines, never one word left on its own) */
-  font-size: var(--caps);
-  letter-spacing: var(--track);
-  text-transform: uppercase;
+  font-size: 0.8rem;
   color: var(--muted);
   opacity: 0;
   transition: opacity 0.4s;
@@ -987,20 +1057,89 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   border-radius: 6px;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.16);
 }
-.lead-notes { padding-bottom: 0.4rem; }
-.lead-notes .d-title { margin: 0 0 1rem; font-size: 1.5rem; }
-.lead-notes .d-meta { margin: 0 0 0.75rem; }
+/* The words beside the picture keep one rhythm, measured as the space you see: from the line one
+   block's letters stand on (its last baseline) to the top of the next block's capitals.
+      8px   between a label and what it labels (MY ROLE and "research, design...")
+     16px   between the name, the tag line and the summary (12 looked squeezed: the name is big and
+            the tag line is two lines of capitals, so they want more air than the small labels)
+     22px   between one fact and the next
+     36px   between the summary and the facts
+   Each line carries some empty room above its capitals and below its baseline (its line-height
+   splits the leftover space above and below the letters), so the margins below are those numbers
+   less that room, worked out for each size of type here. The pills have no such room (their edge is
+   what you see), so they're given it as margin, the same as a line of text would have.
+   And the bottom: the notes sit at the foot of the picture (.lead-head lines them up at the
+   bottom), and padding-bottom 0.05rem stands the last line's letters right on the picture's
+   bottom-right corner, the one nearest them. (The picture is turned 2 degrees, so that corner is
+   about 6px above the bottom of its box; the last line's own room below its baseline is about 5.) */
+.lead-notes { padding-bottom: 0.05rem; }
+.lead-notes .d-title { margin: 0; font-size: 1.5rem; }
+/* A project's name with its logo beside it: "Orangeball | logo". The rule between them is the
+   title's right border, in the muted gray so it divides without adding weight.
+   align-items: baseline lines them up the way type lines up: on the line the letters stand on. The
+   name's baseline is under its letters; the logo has no text, so a flex row uses its bottom edge as
+   its baseline, and the drawing's letters run right down to that edge. So the logo's letters stand
+   on the same line as the name's. (Centering the two boxes instead would put the logo's letters
+   low: the top of its box is empty room for the ® mark.) */
+.lead-title { display: flex; align-items: baseline; gap: 0.8rem; margin: 0 0 0.55rem; }
+.lead-title .d-title { margin: 0; padding-right: 0.8rem; border-right: 1px solid var(--muted); line-height: 1.1; }
+/* 28px tall. Its brush letters don't fill the box: the top quarter is the ® mark's room, and most
+   strokes stop a little short of the bottom edge (only a few ragged ones reach it). So sitting on the
+   name's baseline left the word floating about 2.5px high. translate nudges it down by that much,
+   which centers its letters on the name's capitals (they're a touch taller, so they overhang the
+   capitals by under a pixel at the top and bottom, the way a round "O" overhangs an "H"). The ® is
+   left out of the measuring: it's a superscript, meant to sit up high. */
+.lead-logo { display: block; flex: none; height: 1.75rem; translate: 0 0.16rem; }
+/* line-height 1.08: when the tag line wraps, half the white space between its two lines of capitals
+   that the usual 1.45 leaves. (They're all capitals, which stand 0.714 of the letter size tall in
+   Helvetica Neue and hang nothing below the line, so the space you see between two lines is the
+   line height less that: 1.45 left 0.74, and 1.08 leaves 0.37.) */
+.lead-notes .d-meta { margin: 0 0 0.57rem; line-height: 1.08; }
 .lead-notes .d-sum { margin: 0; max-width: 28ch; font-size: 0.95rem; color: var(--fg); }
+/* the facts under them: your role, the tools, where to see it. Each term (dt) is a small grey label
+   in spaced capitals (a step below a section's title, .label), with what it is (dd) under it. */
+.lead-facts { display: grid; gap: 0.92rem; margin: 1.87rem 0 0; }
+.lead-facts dt {
+  margin-bottom: 0;
+  font-size: var(--caps);
+  line-height: 1.2;  /* (one line, so it needs little room: it sits 8px over what it labels) */
+  font-weight: 500;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* line-height 1.4: half the gap between lines that the page's 1.8 leaves (0.4 of the letter size
+   instead of 0.8), so a fact that wraps still reads as one item */
+.lead-facts dd { margin: 0; font-size: 0.9rem; line-height: 1.4; }
+/* (a link there, like the project's own account: a thin underline set a little below the letters,
+   which lightens as you point at it) */
+.lead-facts a {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: opacity 0.2s;
+}
+.lead-facts a:hover { opacity: 0.6; }
+.lead-facts .pebbles.small { margin: 0.3rem 0 0.32rem; } /* (the room a line of text would have above and below) */
+
+/* Key decisions: each one a bold line saying what you chose, then why, with a little room between */
+.decisions { list-style: none; margin: 0; padding: 0; }
+.decisions li { font-size: 15px; line-height: 1.6; }
+.decisions li + li { margin-top: 1.25rem; }
+.decisions strong { display: block; margin-bottom: 0.2rem; font-weight: 600; }
 @media (max-width: 560px) {
   .lead-head { gap: 1.75rem; margin-top: 1.5rem; }
-  .lead { flex-basis: 86%; } /* (not quite the screen's width: it reads as put there, not as a banner) */
+  /* the column's full width, so the picture shares both its edges with the words under it (at less,
+     anchored left, all the room it leaves goes to the right, and it looks as if it stopped short).
+     Its tilt and shadow keep it reading as a print put there, not a banner. */
+  .lead { flex-basis: 100%; }
 }
 .lead-head + .block { margin-top: 6rem; }
 
 /* the posts, lying on the page itself: the table is just a stretch of the page, wider than the
    words (like the picture pairs: see .case-pair).
    It's always the same shape, 940 x 608 (smaller screens get a smaller copy), so the posts are
-   always dealt the same way: four loose rows, 6, 5, 5 and 5, each tucked a little under the next.
+   always dealt the same way: three rows of seven, each post whole, none covering any part of another.
+   On a phone they're dealt as a loose pile instead, bigger and overlapping a little.
    (script.js deals them for the table's size: see scatter.) --pile-wide (script.js: bannerClearance)
    is how wide it may go. Unlike the picture pairs it doesn't stay clear of your name and the links,
    or on a laptop it would be squeezed to the column's width: the header tucks away instead while the
@@ -1024,12 +1163,19 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 
 /* On the home page. Arriving: the ink is on its way to the picture's place, so the page is
    see-through and everything in it waits, the picture too. Developing: the ink is there, and the
-   picture comes up on it. Then the rest of the page comes in around it, the notes first. Leaving
-   is the same the other way round: the page goes, the picture fades back into the ink, and the ink
-   folds back into the orb. */
+   picture comes up on it. The moment it's up, the rest of the page comes in around it, the notes
+   first. Leaving is the same the other way round: the page goes, the picture fades back into the
+   ink, and the ink folds back into the orb. */
+.case.is-lead {
+  /* how far into its fade the picture looks finished: its fade is 0.45s (DEVELOP in script.js), but
+     it eases off, so it's 96% there by here. The rest of the page sets off then, on the picture's
+     own clock, instead of waiting out the whole fade and then easing in from a standstill. */
+  --formed: 0.35s;
+  --ease-out: cubic-bezier(0.25, 1, 0.5, 1); /* (off quickly, then settles: no slow start) */
+}
 .case.is-lead .case-hero { display: none; }
-.case.is-lead .case-rest { transition: background-color 0.5s ease; }
-.case.is-lead.is-arriving .case-rest,
+.case.is-lead .case-rest { transition: background-color 0.5s var(--ease-out); }
+.case.is-lead.is-arriving:not(.is-developing) .case-rest,
 .case.is-lead.is-leaving .case-rest { background-color: transparent; }
 /* (while it's see-through it lets taps through too: a tap on the orb then takes it straight back) */
 .case.is-lead.is-arriving .case-rest,
@@ -1040,17 +1186,24 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .case.is-lead .lead-notes,
 .case.is-lead .back-link,
 .case.is-lead .case-body > :not(.lead-head, .back-link),
-.case.is-lead .site-footer { transition: opacity 0.6s ease, translate 0.9s var(--ease); }
+.case.is-lead .site-footer { transition: opacity 0.6s var(--ease-out), translate 0.9s var(--ease); }
 /* (the sections' own rise as a page opens would win over the waiting: an animation beats a style. Here
    the page's coming in is this fade instead.) */
 .case.is-lead .case-body > .block { animation: none; }
-.case.is-lead .back-link { transition-delay: 0.1s; }
-.case.is-lead .case-body > :not(.lead-head, .back-link),
-.case.is-lead .site-footer { transition-delay: 0.2s; }
-.case.is-lead.is-arriving .lead-notes,
-.case.is-lead.is-arriving .back-link,
-.case.is-lead.is-arriving .case-body > :not(.lead-head, .back-link),
-.case.is-lead.is-arriving .site-footer,
+/* (they all wait while the picture develops, then go one after another, a beat apart, so it reads as
+   one wave rather than two steps. The waits only count from the developing: once they've set off,
+   the page landing (script.js takes the classes off then) doesn't restart them.) */
+@media (prefers-reduced-motion: no-preference) {
+  .case.is-lead.is-developing .case-rest,
+  .case.is-lead.is-developing .lead-notes { transition-delay: var(--formed); }
+  .case.is-lead.is-developing .back-link { transition-delay: calc(var(--formed) + 0.06s); }
+  .case.is-lead.is-developing .case-body > :not(.lead-head, .back-link),
+  .case.is-lead.is-developing .site-footer { transition-delay: calc(var(--formed) + 0.12s); }
+}
+.case.is-lead.is-arriving:not(.is-developing) .lead-notes,
+.case.is-lead.is-arriving:not(.is-developing) .back-link,
+.case.is-lead.is-arriving:not(.is-developing) .case-body > :not(.lead-head, .back-link),
+.case.is-lead.is-arriving:not(.is-developing) .site-footer,
 .case.is-lead.is-leaving .lead-notes,
 .case.is-lead.is-leaving .back-link,
 .case.is-lead.is-leaving .case-body > :not(.lead-head, .back-link),
@@ -1139,31 +1292,6 @@ html.case-open::-webkit-scrollbar { display: none; }
 .orb-wrap.is-inline .orb { cursor: pointer; }
 
 
-/* ---------- Project card hover ink ---------- */
-.card-ink {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: none;
-  pointer-events: none;
-}
-/* "view project", carried by the drop of ink: script.js puts its middle (translate -50%) where the
-   drop is */
-.card-label {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  translate: -50% -50%;
-  white-space: nowrap;
-  color: var(--on-ink);
-  font-size: var(--caps-lg);
-  font-weight: 500;
-  letter-spacing: var(--track);
-  text-transform: uppercase;
-  opacity: 0;
-  pointer-events: none;
-}
 
 /* ---------- "Now" line ---------- */
 .now {
@@ -1180,8 +1308,9 @@ html.case-open::-webkit-scrollbar { display: none; }
    It's as tall as the clock's capitals (0.72em of its font size, so it grows and shrinks with the
    text) and sits on the clock's baseline: in a corner of its own on the home page, a word's space
    before the time on the other pages. The color is the clock's own (currentColor); pointed at, it
-   turns orange like every link. Its invisible ::before reaches 9px further out on every side, so
-   it's easy to hit for all that it's tiny. */
+   takes on the color of the mode it would switch to (--next-mode, at the top): dusk purple in light
+   mode, sunny yellow in dark. Its invisible ::before reaches 9px further out on every side, so it's
+   easy to hit for all that it's tiny. */
 .theme-dot {
   position: relative;
   display: inline-block;
@@ -1195,7 +1324,14 @@ html.case-open::-webkit-scrollbar { display: none; }
      currentColor below would be black, which the clock's "difference" blending turns invisible. */
   font: inherit;
   color: inherit;
-  vertical-align: baseline;
+  /* Standing on the clock's baseline, worked out by hand. Left to the browser (vertical-align:
+     baseline), an empty button stands its bottom on the baseline in Chrome but hangs its middle on
+     it in Safari: they disagree about where a button with no words in it has its baseline. "middle"
+     means the same everywhere, and doesn't ask the button: its middle goes half an x-height (0.5ex,
+     half as tall as a lowercase x) above the baseline. To stand on the baseline its middle has to be
+     half its own height up (0.36em), so top lifts it the difference. */
+  vertical-align: middle;
+  top: calc(0.5ex - 0.36em);
   background: currentColor;
   border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%;
   animation: blob-morph 7s ease-in-out infinite;
@@ -1206,11 +1342,27 @@ html.case-open::-webkit-scrollbar { display: none; }
    (wider on touch screens: a fingertip needs about 40px) */
 .theme-dot::before { content: ""; position: absolute; inset: -9px; }
 @media (pointer: coarse) { .theme-dot::before { inset: -16px; } }
-/* (hover only where there's a mouse: on a phone a tap would leave it stuck big and orange) */
+/* (hover only where there's a mouse: on a phone a tap would leave it stuck big and colored) */
 @media (hover: hover) {
-  .theme-dot:hover { background: var(--hot); scale: 1.5; }
+  .theme-dot:hover { background: var(--next-mode); scale: 1.5; }
 }
 .theme-dot:active { scale: 0.85; }
+/* What the dot says when you point at it (script.js: themeSays), just to its right: "let there be
+   light" or "let there be darkness", in the clock's own small capitals and in the color of the mode
+   it promises (--next-mode, like the dot). On the pages with a footer that's where the time is, so
+   .now-swap puts the two in one spot: a little grid with both in its only cell, on the same baseline,
+   and the time fades out while the phrase fades in. The cell is as wide as the longer of the two (the
+   time), so nothing on the line moves when they trade places. Shown to a keyboard too, when the dot
+   has the focus. */
+.now-swap { display: inline-grid; justify-items: start; align-items: baseline; }
+.now-swap > * { grid-area: 1 / 1; transition: opacity 0.2s; }
+.theme-say { opacity: 0; color: var(--next-mode); pointer-events: none; }
+.now:has(.theme-dot:focus-visible) .theme-say { opacity: 1; }
+.now:has(.theme-dot:focus-visible) .now-swap > :not(.theme-say) { opacity: 0; }
+@media (hover: hover) {
+  .now:has(.theme-dot:hover) .theme-say { opacity: 1; }
+  .now:has(.theme-dot:hover) .now-swap > :not(.theme-say) { opacity: 0; }
+}
 
 .landing .now {
   position: fixed;
@@ -1319,7 +1471,7 @@ html.case-open::-webkit-scrollbar { display: none; }
      500. Anything in between gets rounded to one of the two, and browsers don't agree which.) */
   font-weight: 500;
   font-size: var(--caps);
-  letter-spacing: var(--track);
+  letter-spacing: var(--nav-track); /* (nearly tight: see --nav-track at the top) */
   text-transform: uppercase;
   text-decoration: none;
   color: var(--fg);
@@ -1408,7 +1560,7 @@ html.case-open::-webkit-scrollbar { display: none; }
     padding: 0.85rem 0;
     font-weight: 500;
     font-size: 0.8rem;
-    letter-spacing: var(--track);
+    letter-spacing: var(--nav-track); /* (the same as the laptop's menu, above) */
     text-transform: uppercase;
     text-decoration: none;
     color: var(--fg);
@@ -1521,10 +1673,17 @@ html.case-open::-webkit-scrollbar { display: none; }
   --fg: var(--x-fg);
   --muted: var(--x-muted);
   --hot: var(--x-hot);
+  --next-mode: var(--x-next-mode);
   mix-blend-mode: difference;
   z-index: 51;
 }
 .site-footer { position: relative; }
+/* Lifted above the ink like this, the footer's box (padding and all, down to the foot of the page)
+   would also lie over the blob at the end of a page and catch every tap and drag meant for it. So
+   presses go through the footer to whatever's under it, except on the light/dark dot, the one thing
+   in it to press. */
+.site-footer { pointer-events: none; }
+.site-footer .theme-dot { pointer-events: auto; }
 .landing-banner,
 .name-row.on-page,
 .landing .detail-card { color: var(--fg); } /* (these used the page's text color, inherited) */
@@ -1593,13 +1752,43 @@ html.case-open::-webkit-scrollbar { display: none; }
 }
 /* over anything clickable it swells a little, and it squishes while pressed */
 .cursor-blob.over-link i { width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; }
-/* over a project's picture the drop of ink carrying "view project" is the cursor (script.js: PROJECT
-   CARD HOVER), so the blob steps aside rather than sit on top of the words */
-.card-drop .cursor-blob { opacity: 0; }
 /* the light/dark dot is smaller than the blob, which would cover it whole: so the blob steps aside
-   there too, and the dot itself swells orange where the cursor was */
+   there, and the dot itself swells into its hover color where the cursor was */
 :root:has(.theme-dot:hover) .cursor-blob { opacity: 0; }
 .cursor-blob.down i { scale: 0.7; }
+/* over one of the posts on the table (Orangeball's archive) the cursor is the post's title instead:
+   a small pill of ink with the title in it, centred on the pointer (script.js: POST TITLES), in the
+   same Helvetica as everything else. Solid ink rather than the blob's see-through white, so the
+   words stay readable over any picture. It grows out of the blob's size as it comes in, and the
+   blob steps aside while it's there.
+   script.js moves it with `translate`, not `transform`, because of the order they're applied in:
+   translate, then rotate, then scale, then transform. With `translate` the scale it grows in with
+   happens around its own middle, right under the pointer. With `transform` the move comes after
+   the scale and gets scaled too: at 40% size it sat 40% of the way from the window's top-left
+   corner to the pointer, and flew in from there every time it came up. */
+.cursor-title {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10000;
+  pointer-events: none;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--bg);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0;
+  scale: 0.4;
+  /* going: it just fades, at full size, and only shrinks back once it's gone */
+  transition: opacity 0.15s, scale 0s 0.15s;
+}
+/* coming: it grows out of the blob's size as it fades in */
+.cursor-title.is-on { opacity: 1; scale: 1; transition: opacity 0.18s, scale 0.3s var(--ease); }
+.post-title .cursor-blob { opacity: 0; }
 @keyframes blob-morph {
   0%, 100% { border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%; }
   33%      { border-radius: 44% 56% 58% 42% / 56% 44% 56% 44%; }

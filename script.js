@@ -110,18 +110,32 @@ function readInkColor() {
 //   other corner: a copy of the clock's line with no words in it. Because it's the same kind of line
 //   (same font size, same height, same distance from the bottom), the dot lands on exactly the same
 //   baseline as the time, with no measuring.
-// - on the other pages the clock is down in the footer on the left, and the dot leads it.
-const themeDots = [...document.querySelectorAll("[data-now]")].map((el) => {
+// - on the other pages the clock is down in the footer in the bottom-right, and the dot leads it.
+// Pointed at, the dot says what a click will do, just to its right: "let there be light" (in dark
+// mode) or "let there be darkness" (in light mode); applyTheme below picks the words. On the other
+// pages that's where the time is, so the two share one spot (a .now-swap: both in the same place,
+// see style.css) and the time steps aside while the dot speaks.
+const themeSays = [];
+const themeDots = [...document.querySelectorAll("[data-now]")].map((el, i) => {
   const dot = document.createElement("button");
   dot.type = "button";
   dot.className = "theme-dot";
   dot.addEventListener("click", () => applyTheme(theme === "dark" ? "light" : "dark", true));
+  const say = document.createElement("span");
+  say.className = "theme-say";
+  say.setAttribute("aria-hidden", "true"); // (a screen reader hears the dot's own label instead)
+  themeSays.push(say);
+  const swap = document.createElement("span");
+  swap.className = "now-swap";
   if (el.closest(".landing")) {
     const corner = document.createElement("p");
     corner.className = "now theme-corner";
-    corner.append(dot);
+    swap.append(say);
+    corner.append(dot, swap);
     el.after(corner);
   } else {
+    nowEls[i].replaceWith(swap); // (the time's words, from the "Now" line above)
+    swap.append(nowEls[i], say);
     el.prepend(dot);
   }
   return dot;
@@ -133,6 +147,7 @@ function applyTheme(next, save) {
   root.dataset.theme = next;
   if (save) { try { sessionStorage.setItem("theme", next); } catch (e) {} }
   themeDots.forEach((d) => d.setAttribute("aria-label", `Switch to ${next === "dark" ? "light" : "dark"} mode`));
+  themeSays.forEach((s) => { s.textContent = next === "dark" ? "let there be light" : "let there be darkness"; });
   readInkColor();
   inkCanvases.forEach((c) => c.setInk(INK_RGB));
 }
@@ -832,12 +847,6 @@ function setShape(data, i, x, y, r, seed) {
   data[i * 4 + 3] = seed;
 }
 
-// cheap repeatable pseudo-random number in [0, 1)
-const hash1 = (n) => {
-  const x = Math.sin(n * 12.9898) * 43758.5453;
-  return x - Math.floor(x);
-};
-
 // easing helpers
 // eases out past 1 and back: c1 is how far it overshoots (0 = no overshoot, a plain ease-out)
 const easeOutBack = (q, c1 = 1.1) => {
@@ -853,9 +862,10 @@ const smoothstep = (a, b, v) => {
 
 // =====================================================================
 // THE ORB: a living, draggable navigation cell
-// Tap it and the projects are pushed out of it, easing into their places (or bud off
-// like cells dividing: see HOW THE ORBS COME OUT). Drag it to any of six anchors. Built once here
-// so every page shares it and remembers its spot.
+// On the home page, tap it and the projects are pushed out of it, easing into their places (or bud
+// off like cells dividing: see HOW THE ORBS COME OUT). On the other pages it floats in a corner, and a
+// tap takes you to the page's next step instead (see THE CORNER ORB'S ONE JOB). Drag it to any of six
+// anchors. Built once here so every page shares it and remembers its spot.
 // =====================================================================
 // The orbs are your projects. Edit this list to add or rename them (up to 5 orbs).
 // Drag an orb onto the main orb (or tap it) and its details appear: meta and summary are the
@@ -1222,12 +1232,34 @@ panelMedia.className = "panel-media";
 panelMedia.inert = true; // (out of reach while the panel is shut: nothing in it can be tabbed to or tapped)
 panel.appendChild(panelMedia);
 
-// on the reading pages, a small "projects" label shows beside the orb on hover or keyboard focus,
-// so a visitor knows what the dot in the corner is before opening it
-const orbTip = document.createElement("span");
+// THE CORNER ORB'S ONE JOB. On the reading pages (every page but the home one) the orb isn't the
+// projects' menu (the header has that). A tap takes you to the step you're most likely to want next
+// from the page you're on, and a label beside it says where that is, so a tap is never a surprise:
+//  - from a project: the next one ("next: Orangeball"; after the last one, the first again)
+//  - from the contact page: back to the work
+//  - from anywhere else (about, the list of projects): say hello
+// The label is a link too, while it shows (see .orb-tip in style.css, and TELLING below).
+// (Some hosts serve a page's address without its ".html", so that's left off both sides here.)
+const bare = (href) => href.replace(/\.html$/, "");
+const NEXT_STEP = (() => {
+  const i = PROJECTS.findIndex((p) => bare(p.href) === bare(here));
+  if (i >= 0) {
+    const p = PROJECTS[(i + 1) % PROJECTS.length];
+    return { href: p.href, text: "next: " + p.name, say: "Next project: " + p.name };
+  }
+  if (bare(here) === "contact") return { href: "projects.html", text: "see the work", say: "See the work" };
+  return { href: "contact.html", text: "say hello", say: "Say hello" };
+})();
+const orbTip = document.createElement("a");
 orbTip.className = "orb-tip";
+orbTip.href = NEXT_STEP.href;
+orbTip.tabIndex = -1;                      // (the orb is the one to tab to: it says the same thing)
 orbTip.setAttribute("aria-hidden", "true");
-orbTip.textContent = "projects";
+orbTip.append(NEXT_STEP.text + " ");
+const tipArrow = document.createElement("span");
+tipArrow.className = "arrow";
+tipArrow.textContent = "\u2192";
+orbTip.append(tipArrow);
 
 wrap.append(orb, orbTip, labels, panel, detail);
 
@@ -1285,7 +1317,42 @@ if (inline) {
   slot.appendChild(wrap);
 } else {
   wrap.dataset.pos = pos;
+  orb.setAttribute("aria-label", NEXT_STEP.say + ". Drag to move.");
+  orb.removeAttribute("aria-expanded"); // (it opens nothing here: it goes somewhere)
+  orb.removeAttribute("aria-controls");
   document.body.appendChild(wrap);
+}
+
+// TELLING: the label beside the corner orb shows on its own twice. For a few seconds when you first
+// pause on the page, so you know what the dot does before you ever tap it; and whenever you're at the
+// end of the page, where the next step is what you'd be looking for (on a page too short to scroll,
+// that's always). It keeps quiet while you scroll (the orb tucks itself into a small drop then too)
+// and comes back a moment after you stop, if you're at the end. On a project's page with a panel at
+// the top, the orb is hidden under the panel when you arrive, so there its first pause is the first
+// one after it's come out from under it. On a laptop it also shows whenever you point at the orb (see
+// .orb-tip in style.css).
+if (!inline) {
+  const ARRIVAL = 4500; // ms it shows for, the first time
+  let introduced = false, shownAt = -1e9;
+  const atEnd = () => scrollY + innerHeight >= document.documentElement.scrollHeight - 80;
+  // (measured here, not read off the frame loop's is-covered, which a slow first frame can leave unset)
+  const covered = () => !!pageHero && heroCovers(orb.getBoundingClientRect());
+  const tell = () => {
+    if (!introduced && !covered()) {
+      introduced = true;
+      shownAt = performance.now();
+      setTimeout(tell, ARRIVAL + 50); // (to put it away again when its time is up)
+    }
+    wrap.classList.toggle("is-telling", performance.now() - shownAt < ARRIVAL || atEnd());
+  };
+  setTimeout(tell, 700); // (once the page has settled)
+  let quiet = 0;
+  addEventListener("scroll", () => {
+    wrap.classList.remove("is-telling");
+    clearTimeout(quiet);
+    quiet = setTimeout(tell, 700);
+  }, { passive: true });
+  addEventListener("resize", tell);
 }
 
 // ----- The big ink canvas: covers the whole screen, behind the menu text -----
@@ -1478,7 +1545,7 @@ layoutCells();
 // ----- Open / close -----
 function setOpen(open) {
   wrap.classList.toggle("is-open", open);
-  orb.setAttribute("aria-expanded", String(open));
+  if (inline) orb.setAttribute("aria-expanded", String(open)); // (the corner orb opens nothing: see THE CORNER ORB'S ONE JOB)
   // Every time the orbs spread out (the first time included) they go to fresh random places,
   // far enough from the main orb for the gum strand to stretch and snap.
   if (open) scatterHomes();
@@ -1596,7 +1663,6 @@ function placeCaptions() {
     c.style.top = (r.top + r.height / 2 + drawnR[i] + 10).toFixed(1) + "px"; // (just under the ink, whatever its size)
   });
 }
-let lastFrame = performance.now();
 let lastDraw = 0;
 let lastStep = performance.now();
 let busy = true;
@@ -1960,6 +2026,8 @@ function showPageMedia(i) {
 // visit, and on the home page and the project's page alike (so nothing jumps as one turns into the other).
 const seeded = (k) => { const x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 // Deal the prints out (.scatter: see "The panel's display" in style.css), then let them be moved.
+// (a phone: where style.css gives the table a tall shape of its own)
+const PILE_PHONE = matchMedia("(max-width: 560px)");
 function scatter(media) {
   const table = media.querySelector(".scatter");
   if (!table || table._dealt) return;
@@ -1974,16 +2042,80 @@ function scatter(media) {
   // The pile is dealt for the table's size, and dealt again whenever that changes (the home page's panel
   // fills in its posts while it's still opening, and a phone can be turned on its side), until someone
   // moves one of them: from then on, the pile is theirs, and stays as they left it.
+  // It's dealt one of two ways. On a laptop's wide table, as a tidy grid where every post lies whole
+  // (dealGrid). On a phone's narrow one, where posts lying whole could only be the size of thumbnails,
+  // as a loose pile (dealPile): bigger posts, overlapping a little, with only their middles kept clear.
   let theirs = false, dealtFor = "";
   const deal = () => {
     const W = table.clientWidth, H = table.clientHeight;
     if (theirs || !W || !H || dealtFor === W + "x" + H) return; // (not there yet, or nothing's changed)
     dealtFor = W + "x" + H;
-    // How big the prints are: --tw in style.css, unless there are too many of them to lie at that size
-    // without covering each other's middles (see below). Then they're made smaller: to the biggest size
-    // at which a grid of them fits on the table with every middle clear, its prints about nine tenths
-    // of a print apart across and three quarters of one down (and a little under that, for some play).
-    table.style.removeProperty("--tw");
+    table.style.removeProperty("--tw"); // (back to style.css's size, for them to be measured at)
+    const { spots, pw, ph } = (PILE_PHONE.matches ? dealPile : dealGrid)(W, H);
+    prints.forEach((el, k) => {
+      const { x, y, tilt } = spots[k];
+      // (where its middle is, as a share of the room it has to move in: see .scatter in style.css)
+      el.style.setProperty("--fx", clamp01((x - pw / 2) / Math.max(1, W - pw)).toFixed(3));
+      el.style.setProperty("--fy", clamp01((y - ph / 2) / Math.max(1, H - ph)).toFixed(3));
+      el.style.setProperty("--rot", tilt + "deg");
+      el.dataset.tilt = tilt; // (for the reader, which straightens it as it opens: see lbRect)
+    });
+  };
+
+  // THE GRID (laptops). Every post lies whole: none covers any part of another, and none hangs off the
+  // table. So the table is cut into a grid of cells, one per post, and each post lies inside its own
+  // cell, turned a little and nudged a little, but never past its cell's edges. The grid is whichever
+  // shape lets the posts be biggest (on a laptop's table, three rows of seven), and the posts are as
+  // big as the cells allow, up to --tw in style.css.
+  const dealGrid = (W, H) => {
+    const most = prints[0].offsetWidth || 100;          // (--tw: the biggest they may be)
+    const tall = (prints[0].offsetHeight || 125) / most; // (a post's height for its width: 1.25)
+    const MAX_TILT = 5; // degrees, either way
+    const GAP = 14;     // px of table left between neighbours (the sheets peeking out beside a cover take 8)
+    const t = (MAX_TILT * Math.PI) / 180;
+    // A post turned by an angle takes up more room than it does straight: w*cos + h*sin across and
+    // w*sin + h*cos down. So the widest a post can be and still fit a cell, turned the most:
+    const fitIn = (cw, ch) => Math.min(
+      (cw - GAP) / (Math.cos(t) + tall * Math.sin(t)),
+      (ch - GAP) / (Math.sin(t) + tall * Math.cos(t)));
+    let cols = 1, fits = 0;
+    for (let c = 1; c <= n; c++) {
+      const w = fitIn(W / c, H / Math.ceil(n / c));
+      if (w > fits) { fits = w; cols = c; }
+    }
+    const rows = Math.ceil(n / cols);
+    cols = Math.ceil(n / rows); // (the rows are made as even as they can be: see below)
+    const pw = Math.max(40, Math.min(most, Math.floor(fits)));
+    if (pw < most) table.style.setProperty("--tw", pw + "px");
+    const ph = pw * tall;
+    const cw = W / cols, ch = H / rows; // (a cell)
+    // Row by row, as even as they can be (21 in rows of four is 4, 4, 4, 3, 3, 3, not five rows of
+    // four and one left on its own), each row centered, each post in the middle of its cell and then
+    // nudged by a random share of the room its cell has left over around it once it's turned.
+    const spots = [];
+    for (let r = 0, k = 0; r < rows; r++) {
+      const inRow = Math.floor(n / rows) + (r < n % rows ? 1 : 0);
+      for (let i = 0; i < inRow; i++, k++) {
+        const tilt = Math.round((seeded(k * 3 + 3) - 0.5) * 2 * MAX_TILT * 10) / 10; // -5..5 degrees
+        const a = (Math.abs(tilt) * Math.PI) / 180;
+        const across = pw * Math.cos(a) + ph * Math.sin(a), down = pw * Math.sin(a) + ph * Math.cos(a);
+        const roomX = Math.max(0, (cw - GAP - across) / 2), roomY = Math.max(0, (ch - GAP - down) / 2);
+        spots.push({
+          x: W / 2 + (i - (inRow - 1) / 2) * cw + (seeded(k * 3 + 1) * 2 - 1) * roomX,
+          y: (r + 0.5) * ch + (seeded(k * 3 + 2) * 2 - 1) * roomY,
+          tilt,
+        });
+      }
+    }
+    return { spots, pw, ph };
+  };
+
+  // THE LOOSE PILE (phones). How big the prints are: --tw in style.css, unless there are too many of
+  // them to lie at that size without covering each other's middles (see below). Then they're made
+  // smaller: to the biggest size at which a grid of them fits on the table with every middle clear,
+  // its prints about nine tenths of a print apart across and three quarters of one down (and a little
+  // under that, for some play).
+  const dealPile = (W, H) => {
     let pw = prints[0].offsetWidth || 100, ph = prints[0].offsetHeight || 125;
     const tall = ph / pw;
     let fits = 0, fitCols = 1;
@@ -1999,9 +2131,9 @@ function scatter(media) {
       ph = prints[0].offsetHeight;
     } else {
       // Room to spare: each one gets a spot on a small grid in the middle of the table, nudged off it by
-      // a random amount and turned a little. The grid is the shape that best suits the table's (three
-      // across and two down on a wide screen, two across and three down on a phone), and its spots are
-      // a little closer than a print is wide, so the pile lies loosely together, overlapping a little.
+      // a random amount and turned a little. The grid is the shape that best suits the table's, and its
+      // spots are a little closer than a print is wide, so the pile lies loosely together, overlapping
+      // a little.
       let best = Infinity;
       for (let c = 1; c <= n; c++) {
         const r = Math.ceil(n / c);
@@ -2014,26 +2146,33 @@ function scatter(media) {
     const slots = [];           //  4, 4, 4, 3, 3, 3, not 4, 4, 4, 4, 4 and 1 left on its own)
     for (let r = 0; r < rows; r++) {
       const inRow = Math.floor(n / rows) + (r < n % rows ? 1 : 0);
-      for (let i = 0; i < inRow; i++) slots.push({ r, c: i - (inRow - 1) / 2 }); // (c: from the row's middle)
+      for (let i = 0; i < inRow; i++) slots.push({ r, c: i - (inRow - 1) / 2, inRow }); // (c: from the row's middle)
     }
     const stepX = Math.min(pw * 1.15, (W - pw) / Math.max(1, cols - 1)); // (between neighbours' middles)
     const stepY = Math.min(ph * 0.95, (H - ph) / Math.max(1, rows - 1));
+    // Every row spans the same width: the width of the shortest rows at the usual spacing. A row with
+    // one print more packs its prints a little closer instead of reaching further out, so no print
+    // sticks out past the rest on its own at the end of its row. (Never closer than 0.8 of a print, so
+    // they still lie side by side.)
+    const span = Math.max(0, Math.floor(n / rows) - 1) * stepX;
+    const rowStep = (inRow) => (inRow > 1 ? Math.max(0.8 * pw, Math.min(stepX, span / (inRow - 1))) : 0);
     const spots = prints.map((el, k) => {
-      const { r, c } = slots[k];
+      const { r, c, inRow } = slots[k];
       const tilt = Math.round((seeded(k * 3 + 3) - 0.5) * 16 * 10) / 10; // -8..8 degrees
       const turn = (tilt * Math.PI) / 180, cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn));
       return {
-        x: W / 2 + c * stepX + (r % 2 ? 0.2 : -0.1) * stepX + (seeded(k * 3 + 1) - 0.5) * 0.45 * pw,
+        // (each row is shifted a little, the 1st, 3rd... left and the 2nd, 4th... right by the same
+        // amount, so the pile zigzags like a stack of dealt cards without leaning to one side)
+        x: W / 2 + c * rowStep(inRow) + (r % 2 ? 0.15 : -0.15) * stepX + (seeded(k * 3 + 1) - 0.5) * 0.45 * pw,
         y: H / 2 + (r - (rows - 1) / 2) * stepY + (seeded(k * 3 + 2) - 0.5) * 0.3 * ph,
         tilt,
         hx: (pw * cos + ph * sin) / 2, hy: (pw * sin + ph * cos) / 2, // (half the room it takes up, turned)
       };
     });
     // Then the pile is spread out a little, until no post is lost under the others: the middle of each
-    // print (where its title is, until the real covers are in) has to be clear of every print lying on
-    // top of it. Any pair where the upper one covers the lower one's middle is pushed apart, half each,
-    // the shorter way (and the other way too, if a table's edge stops them), and a few rounds settle it.
-    // When nothing covers anything, as on a wide screen, nothing moves.
+    // print has to be clear of every print lying on top of it. Any pair where the upper one covers the
+    // lower one's middle is pushed apart, half each, the shorter way (and the other way too, if a
+    // table's edge stops them), and a few rounds settle it.
     const midX = 0.28 * pw + 4, midY = 0.12 * ph + 4; // (half the middle that has to stay clear)
     const onTable = (s) => {
       s.x = Math.min(W - pw / 2, Math.max(pw / 2, s.x));
@@ -2062,14 +2201,7 @@ function scatter(media) {
       }
       if (!moved) break;
     }
-    prints.forEach((el, k) => {
-      const { x, y, tilt } = spots[k];
-      // (where its middle is, as a share of the room it has to move in: see .scatter in style.css)
-      el.style.setProperty("--fx", clamp01((x - pw / 2) / Math.max(1, W - pw)).toFixed(3));
-      el.style.setProperty("--fy", clamp01((y - ph / 2) / Math.max(1, H - ph)).toFixed(3));
-      el.style.setProperty("--rot", tilt + "deg");
-      el.dataset.tilt = tilt; // (for the reader, which straightens it as it opens: see lbRect)
-    });
+    return { spots, pw, ph };
   };
   deal();
   if ("ResizeObserver" in window) new ResizeObserver(deal).observe(table);
@@ -2150,7 +2282,7 @@ function undock(reopen) {
     syncCarLabels();
     if (!reopen) startCells(false);
   }
-  orb.setAttribute("aria-label", inline ? "Projects" : "Projects. Drag to move.");
+  orb.setAttribute("aria-label", inline ? "Projects" : NEXT_STEP.say + ". Drag to move.");
   if (reopen) setOpen(true);
   syncHint();
   wake();
@@ -2499,7 +2631,7 @@ const lead = {
   leaving: false,
   timer: 0,
 };
-const DEVELOP = 450; // ms for the picture to come up on the ink (the same in style.css: .lead img)
+const DEVELOP = 450; // ms for the picture to come up on the ink (the same in style.css: .lead img. The rest of the page doesn't wait for all of it: see --formed there)
 
 function openLead() {
   const i = docked, p = PROJECTS[i], c = caseData[p.href];
@@ -2653,6 +2785,11 @@ dLink.addEventListener("click", (e) => {
 // panel down to just above the card, as on the home page. (The card is taller when it stacks up on a
 // phone, or once the fonts have loaded, so this follows the card's size as it changes.)
 const pageHero = !inline ? document.querySelector(".case-hero") : null;
+// (whether that panel is over the orb, where the orb is: see the frame loop, and TELLING)
+function heroCovers(orbRect) {
+  const hr = pageHero.getBoundingClientRect();
+  return hr.bottom > orbRect.top - 8 && hr.top < orbRect.bottom + 8;
+}
 if (pageHero) {
   blobScale = 0; // (the orb starts out melted away: the panel covers its corner when the page opens)
   const media = pageHero.querySelector(".panel-media");
@@ -2976,146 +3113,19 @@ if (playIntro) {
   root.classList.remove("intro-pending");
 }
 
-
-
-// =====================================================================
-// PROJECT CARD HOVER (projects page): point at a card and a drop of ink wells
-// up under your pointer, just big enough to carry "view project", and follows
-// you around the picture, so the work stays in view around it. While it's
-// there it is the cursor (the little blob cursor steps aside). Move away and
-// it shrinks back to nothing.
-// =====================================================================
-const cards = [];
-document.querySelectorAll(".project .photo").forEach((photo) => {
-  const card = {
-    photo,
-    link: photo.closest(".project"),
-    ink: null,
-    canvas: null,
-    label: null,
-    labelW: 0,
-    data: new Float32Array(MAX_SHAPES * 4),
-    reveal: 0,
-    target: 0,
-    cx: 0, cy: 0, // where the pointer is, in the picture
-    dx: 0, dy: 0, // where the drop is: it follows the pointer, a moment behind
-    tx: 0, ty: 0, // a little blob trailing it further behind, which pulls the drop long as it moves
-    w: 0,
-    h: 0,
-    seed: cards.length * 3.7,
-  };
-
-  const ensure = () => {
-    if (card.ink) return;
-    card.canvas = makeCanvas("card-ink");
-    card.label = document.createElement("span");
-    card.label.className = "card-label";
-    card.label.textContent = "view project →";
-    photo.append(card.canvas, card.label);
-    card.ink = new InkCanvas(card.canvas);
-  };
-  const measure = () => {
-    card.w = photo.clientWidth;
-    card.h = photo.clientHeight;
-    card.labelW = card.label.offsetWidth; // (the drop is sized to fit it)
-    if (card.ink) card.ink.resize(card.w, card.h, Math.min(window.devicePixelRatio || 1, 2));
-  };
-  const toLocal = (e) => {
-    // (the card grows a touch while you point at it, so the on-screen box is scaled back to the
-    // picture's own size before the pointer is placed in it)
-    const r = photo.getBoundingClientRect();
-    const s = card.w / r.width || 1;
-    card.cx = Math.min(card.w, Math.max(0, (e.clientX - r.left) * s));
-    card.cy = Math.min(card.h, Math.max(0, (e.clientY - r.top) * s));
-  };
-
-  card.link.addEventListener("pointerenter", (e) => {
-    if (reduceMotion || e.pointerType === "touch") return;
-    ensure();
-    measure();
-    toLocal(e);
-    if (card.reveal === 0) { card.dx = card.tx = card.cx; card.dy = card.ty = card.cy; } // (starts right here)
-    card.target = 1;
-    card.canvas.style.display = "block";
-    root.classList.add("card-drop"); // the drop is the cursor now (style.css hides the blob cursor)
-    wake();
-  });
-  card.link.addEventListener("pointermove", (e) => {
-    if (card.target === 1) toLocal(e);
-  });
-  card.link.addEventListener("pointerleave", () => {
-    card.target = 0;
-    root.classList.remove("card-drop");
-    wake();
-  });
-  card.measure = measure;
-  cards.push(card);
-});
-
-function updateCards(now, t, dt) {
-  const smooth = (rate) => 1 - Math.exp(-dt * rate);
-  for (const c of cards) {
-    if (!c.ink) continue;
-    const before = c.reveal;
-    c.reveal += (c.target - c.reveal) * smooth(c.target ? 7 : 9);
-    if (Math.abs(c.target - c.reveal) < 0.002) c.reveal = c.target;
-
-    if (c.reveal <= 0) {
-      if (before > 0) { c.ink.clear(); c.canvas.style.display = "none"; c.label.style.opacity = "0"; }
-      continue;
-    }
-    // How big: the label and a margin of ink round it. Where: under the pointer, but kept far
-    // enough in from the edges that the label is never cut off.
-    const full = c.labelW / 2 + 22;
-    const mx = Math.min(c.w / 2, c.labelW / 2 + 14), my = Math.min(c.h / 2, full * 0.75);
-    const gx = Math.min(c.w - mx, Math.max(mx, c.cx)), gy = Math.min(c.h - my, Math.max(my, c.cy));
-    // the drop follows quickly, the trailing blob more slowly, so a fast move pulls the ink long
-    c.dx += (gx - c.dx) * smooth(16);
-    c.dy += (gy - c.dy) * smooth(16);
-    c.tx += (c.dx - c.tx) * smooth(7);
-    c.ty += (c.dy - c.ty) * smooth(7);
-    const R = full * (1 - Math.pow(1 - c.reveal, 3)); // (swells fast, then settles)
-    // (the ink's shapes are placed from the middle of the picture, not its corner)
-    const ox = c.dx - c.w / 2, oy = c.dy - c.h / 2;
-    c.data.fill(0);
-    setShape(c.data, 0, ox, oy, R, c.seed + 1);
-    const lag = Math.hypot(c.tx - c.dx, c.ty - c.dy);
-    setShape(c.data, 1, c.tx - c.w / 2, c.ty - c.h / 2, R * 0.6 * Math.min(1, lag / R), c.seed + 2);
-    // droplets round the edge while it swells (and shrinks), so it wells up like ink rather than
-    // growing like a circle; once it's full they've merged into it
-    const lead = Math.pow(Math.sin(Math.PI * Math.min(1, c.reveal)), 0.7);
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2 + c.seed + t * 0.18;
-      const dist = R + 4 + 8 * Math.sin(t * 0.9 + k * 1.7);
-      const r = (4 + 6 * hash1(k * 3.1 + c.seed)) * lead;
-      setShape(c.data, 2 + k, ox + Math.cos(a) * dist, oy + Math.sin(a) * dist, r, c.seed + 3 + k);
-    }
-    c.ink.draw(c.data, t);
-    c.label.style.left = c.dx.toFixed(1) + "px";
-    c.label.style.top = c.dy.toFixed(1) + "px";
-    c.label.style.opacity = smoothstep(0.55, 0.9, c.reveal).toFixed(3);
-  }
-}
-const cardsBusy = () => cards.some((c) => c.ink && (c.reveal > 0 || c.target > 0));
-
 // ----- The frame loop -----
 let slowFrames = 0;
 let frames = 0;
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const cardDt = Math.min(0.05, Math.max(0, now - lastFrame) / 1000); // (never negative, whatever the clock does)
-  lastFrame = Math.max(lastFrame, now);
   const t = reduceMotion ? 0 : (now / 1000) * INK.speed; // seconds; frozen if motion is reduced
-
-  // project cards animate on their own small canvases
-  updateCards(now, t, cardDt);
 
   // a project unfolded on the home page covers the ink (which is hidden): nothing to draw
   if (unf.on) return;
 
   // When nothing is moving, draw at ~30fps instead of 60 (the drift is slow)
-  if (!busy && !cardsBusy() && now - lastDraw < 32) return;
+  if (!busy && now - lastDraw < 32) return;
   // time since the ink last moved (not since the last screen refresh: on a calm page we skip
   // refreshes, and stepping by one refresh would play everything in slow motion)
   const dt = Math.min(0.05, Math.max(0, now - lastStep) / 1000);
@@ -3163,8 +3173,7 @@ function frame(now) {
   // scrolled past it
   let covered = false;
   if (pageHero && !dragging) {
-    const hr = pageHero.getBoundingClientRect();
-    covered = hr.bottom > orbRect.top - 8 && hr.top < orbRect.bottom + 8;
+    covered = heroCovers(orbRect);
     if (covered !== wrap.classList.contains("is-covered")) {
       wrap.classList.toggle("is-covered", covered);
       if (covered && isOpen()) setOpen(false);
@@ -3762,14 +3771,21 @@ labels.addEventListener("focusout", () => { focusCell = -1; wake(); });
 
 addEventListener("resize", () => {
   sizeField();
-  cards.forEach((c) => c.measure());
   wake();
 });
 
 // ----- Snap to an anchor with a smooth slide (FLIP) -----
 // FLIP = First, Last, Invert, Play: measure the old spot, jump to the new
 // spot, then animate from the old spot back to "no offset".
+// The footer moves with the blob: it shares the blob's row at the foot of the page, or stacks above
+// it in the bottom-right corner (see the Footer in style.css). .orb-moving lets it glide there, for
+// as long as the blob's own slide. It goes on before anything is measured below: measuring makes the
+// browser apply the styles so far, and the glide has to be in place before the footer's room changes.
+let orbMovingTimer = 0;
 function snapTo(newPos) {
+  root.classList.add("orb-moving");
+  clearTimeout(orbMovingTimer);
+  orbMovingTimer = setTimeout(() => root.classList.remove("orb-moving"), 600);
   const before = wrap.getBoundingClientRect();
   wrap.style.left = wrap.style.top = wrap.style.right = wrap.style.bottom = "";
   wrap.style.margin = "";
@@ -3796,7 +3812,13 @@ function nearestAnchor(cx, cy) {
   return `${row}-${col}`;
 }
 
-// ----- Pointer: tap = toggle menu, drag = move -----
+// ----- Pointer: tap = toggle menu (on the home page) or go to the next step (anywhere else), drag = move -----
+// (a tap on the corner orb: see THE CORNER ORB'S ONE JOB. With Cmd or Ctrl held it opens the page in a
+// new tab, the way a link would.)
+function goNext(e) {
+  if (e && (e.metaKey || e.ctrlKey)) window.open(NEXT_STEP.href, "_blank");
+  else location.href = NEXT_STEP.href;
+}
 const DRAG_THRESHOLD = 6; // px of movement before a press counts as a drag
 let press = null;
 
@@ -3833,7 +3855,7 @@ orb.addEventListener("pointermove", (e) => {
   wrap.style.top = e.clientY - press.dy + "px";
 });
 
-function endPress() {
+function endPress(e) {
   if (!press) return;
   const wasDrag = press.dragging;
   press = null;
@@ -3843,6 +3865,8 @@ function endPress() {
     const r = wrap.getBoundingClientRect();
     wrap.classList.remove("is-dragging");
     snapTo(nearestAnchor(r.left + r.width / 2, r.top + r.height / 2));
+  } else if (!inline) {
+    goNext(e); // (the corner orb: off to the next step)
   } else if (docked >= 0) {
     toggleDocked(); // swell the project open (or fold it back)
   } else if (carousel && !isOpen()) {
@@ -3853,6 +3877,12 @@ function endPress() {
 }
 orb.addEventListener("pointerup", endPress);
 orb.addEventListener("pointercancel", () => {
+  if (!inline) {
+    // (the corner orb: a cancelled press goes nowhere, but a drag still settles at the nearest anchor)
+    if (press && !press.dragging) press = null;
+    endPress();
+    return;
+  }
   if (press) press.dragging = false;
   endPress();
 });
@@ -3862,7 +3892,8 @@ orb.addEventListener("pointercancel", () => {
 orb.addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
-    if (docked >= 0) toggleDocked();
+    if (!inline) goNext(e);
+    else if (docked >= 0) toggleDocked();
     else if (carousel && !isOpen()) openRing();
     else setOpen(!isOpen());
     return;
@@ -4178,7 +4209,7 @@ function lbDrag(dx) {
 
 function wirePhotos(scope) {
   // (the posts in a panel come with the panel, so they don't ink in on their own)
-  const items = [...scope.querySelectorAll(".shot, .project, .issue")].filter((el) => !el.closest(".scatter"));
+  const items = [...scope.querySelectorAll(".shot, .issue")].filter((el) => !el.closest(".scatter"));
   if (items.length && !reduceMotion && "IntersectionObserver" in window) {
     root.classList.add("ink-reveal");
     const io = new IntersectionObserver((entries) => {
@@ -4303,7 +4334,8 @@ wirePhotos(document);
 // =====================================================================
 // CURSOR: a tiny ink blob follows the mouse instead of the arrow. It swells a little over
 // anything clickable, squishes when you press, and stretches out along the way it's moving,
-// like the orbs do. (Mouse and trackpad only: phones and tablets keep their normal touch.)
+// like the orbs do. Over one of Orangeball's posts it becomes that post's title instead (see POST
+// TITLES below). (Mouse and trackpad only: phones and tablets keep their normal touch.)
 // =====================================================================
 // (on every page. It only takes over from the arrow once it knows where the mouse is, so a page never
 // opens with no cursor at all: see "page to page" below.)
@@ -4321,6 +4353,59 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
   let raf = 0, last = 0;
   const CLICKABLE = "a, button, [role='button'], label, summary, input, select, textarea";
 
+  // POST TITLES: over one of the posts lying on the table, the cursor is the post's title, in a small
+  // pill of ink centred on the pointer, so you can read what each one is before you open it. The
+  // title is the one in the post's own <figcaption> (hidden on the table: it's what the reader shows
+  // when the post is open; see postTitle). It steps aside while you hold a post down to move it, so
+  // it never covers the post you're carrying, and it's kept inside the window near an edge.
+  // Going from one post to the next it stays up and just changes its words: the small gap between
+  // two posts doesn't put it away (it waits a moment, in case you're only crossing to the next one),
+  // so it never blinks off and on as you move along the table. (style.css: .cursor-title)
+  const tag = document.createElement("div");
+  tag.className = "cursor-title";
+  tag.setAttribute("aria-hidden", "true"); // (each post's picture already says its title: its alt text)
+  document.body.appendChild(tag);
+  let tagW = 0, tagH = 0; // (its size, measured when its words change)
+  let titled = false;     // is it up?
+  let letGo = 0;          // the timer that puts it away once you've left the posts
+  const hideTitle = () => {
+    clearTimeout(letGo);
+    letGo = 0;
+    titled = false;
+    tag.classList.remove("is-on");
+    root.classList.remove("post-title");
+  };
+  // (centred on the pointer, but never past the window's edge. It's moved with `translate`, not
+  // `transform`: see .cursor-title in style.css for why that matters)
+  const moveTitle = () => {
+    const left = Math.min(innerWidth - 8 - tagW, Math.max(8, x - tagW / 2));
+    tag.style.translate = `${left}px ${y - tagH / 2}px`;
+  };
+  const showTitle = (target) => {
+    if (blob.classList.contains("down")) { if (titled) hideTitle(); return; }
+    const post = target instanceof Element ? target.closest(".scatter .issue") : null;
+    const title = post ? postTitle(post).trim() : ""; // (just the title: not the "7 slides" the reader adds)
+    if (!title) {
+      // off the posts: it follows you a moment longer with the last title, then goes
+      if (titled) {
+        moveTitle();
+        if (!letGo) letGo = setTimeout(hideTitle, 160);
+      }
+      return;
+    }
+    clearTimeout(letGo);
+    letGo = 0;
+    if (tag.textContent !== title) {
+      tag.textContent = title;
+      tagW = tag.offsetWidth;
+      tagH = tag.offsetHeight;
+    }
+    moveTitle();
+    titled = true;
+    tag.classList.add("is-on"); // (adding a class it already has changes nothing)
+    root.classList.add("post-title");
+  };
+
   // put it at x, y, and swell it if what's under it can be clicked
   // (and over your name while that's the way home: a project open on the home page)
   const place = (target) => {
@@ -4328,6 +4413,7 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
     const over = target instanceof Element &&
       (target.closest(CLICKABLE) || (root.classList.contains("case-open") && target.closest(".name-link")));
     blob.classList.toggle("over-link", !!over);
+    showTitle(target);
     root.classList.add("has-blob"); // (now the arrow can go)
     blob.classList.add("on");
   };
@@ -4382,12 +4468,17 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
     if (e.pointerType === "touch") return;
     x = e.clientX; // (so where it's saved, if this click goes to another page, is exactly where you clicked)
     y = e.clientY;
-    place(e.target);
     blob.classList.add("down");
+    place(e.target);
   });
-  addEventListener("pointerup", () => blob.classList.remove("down"));
-  root.addEventListener("pointerleave", () => blob.classList.remove("on")); // left the window
-  addEventListener("blur", () => blob.classList.remove("on", "down"));
+  addEventListener("pointerup", () => {
+    blob.classList.remove("down");
+    // (let go: the title comes back over whatever post is under it now, a moment after the post
+    // you carried has settled, or the reader has opened over it)
+    setTimeout(() => { if (blob.classList.contains("on")) place(document.elementFromPoint(x, y)); }, 60);
+  });
+  root.addEventListener("pointerleave", () => { blob.classList.remove("on"); hideTitle(); }); // left the window
+  addEventListener("blur", () => { blob.classList.remove("on", "down"); hideTitle(); });
 }
 
 // =====================================================================
@@ -4398,7 +4489,8 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
 // changes the value straight away; Replay folds the ring away and brings it out again. The switch
 // lasts the visit (sessionStorage), so the floating orb on the reading pages does the same.
 // Under those, LINE SPACING: how far apart the lines of a project's tag and summary sit (the
-// --meta-lh and --sum-lh variables in style.css). Reset puts everything back.
+// --meta-lh and --sum-lh variables in style.css); and LETTER SPACING: how far apart the menu's
+// letters sit (--nav-track). Reset puts everything back.
 // Not part of the finished site.
 // =====================================================================
 if (carousel && (window.TUNE || /[?&]tune\b/.test(location.search))) {
@@ -4434,38 +4526,54 @@ if (carousel && (window.TUNE || /[?&]tune\b/.test(location.search))) {
   btns.className = "tune-btns";
   btns.innerHTML = '<button type="button" data-act="reset">Reset</button><button type="button" data-act="replay">Replay</button>';
 
-  // LINE SPACING: [CSS variable, label, min, max, step, its value when unset (style.css)]. A line
-  // height with no unit is a multiple of the text's own size: 1.8 means each line takes 1.8 times
-  // the height of the letters. Setting the variable on the root element (<html>) reaches every
-  // tag and summary on the page at once, because they all read it with var().
+  // TYPE SLIDERS: [CSS variable, label, min, max, step, its value when unset (style.css), unit].
+  // Setting a variable on the root element (<html>) reaches everything on the page that reads it
+  // with var(), all at once.
+  // LINE SPACING: a line height with no unit is a multiple of the text's own size: 1.8 means each
+  // line takes 1.8 times the height of the letters.
   const SPACING = [
-    ["--meta-lh", "Tag lines", 1, 2.6, 0.05, 1.45],
-    ["--sum-lh", "Summary lines", 1, 2.4, 0.05, 1.25],
+    ["--meta-lh", "Tag lines", 1, 2.6, 0.05, 1.45, ""],
+    ["--sum-lh", "Summary lines", 1, 2.4, 0.05, 1.25, ""],
   ];
-  const head = document.createElement("div");
-  head.className = "tune-head";
-  head.textContent = "Line spacing";
-  const typeRows = document.createElement("div");
-  typeRows.className = "tune-rows";
-  const spacing = SPACING.map(([name, label, min, max, stepBy, start]) => {
-    const row = document.createElement("label");
-    const title = document.createElement("span");
-    title.textContent = label;
-    const input = Object.assign(document.createElement("input"), { type: "range", min, max, step: stepBy, value: start });
-    const out = document.createElement("output");
-    const set = (v) => {
-      input.value = v;
-      out.textContent = (+v).toFixed(2);
-      document.documentElement.style.setProperty(name, v);
-    };
-    input.addEventListener("input", () => set(input.value));
-    out.textContent = start.toFixed(2);
-    row.append(title, input, out);
-    typeRows.appendChild(row);
-    return { name, start, set };
-  });
+  // LETTER SPACING (tracking): extra room after every letter, in em, a share of the letters' own
+  // size, so 0.16em is 16% of it. (Kerning is the room between one particular pair, like "AV";
+  // the font sets that itself. Tracking spaces all of them evenly, and that's what this changes.)
+  // --nav-track is the menu's (about / projects / contact, on a laptop and in the phone's menu),
+  // and the sections' titles use it too (Overview, The archive...), and the tool pills.
+  const TRACKING = [
+    ["--nav-track", "Menu", 0, 0.4, 0.005, 0.015, "em"],
+  ];
+  const typeSection = (heading, list) => {
+    const head = document.createElement("div");
+    head.className = "tune-head";
+    head.textContent = heading;
+    const box = document.createElement("div");
+    box.className = "tune-rows";
+    const items = list.map(([name, label, min, max, stepBy, start, unit]) => {
+      const digits = stepBy < 0.01 ? 3 : 2; // (show as many decimals as a step moves)
+      const row = document.createElement("label");
+      const title = document.createElement("span");
+      title.textContent = label;
+      const input = Object.assign(document.createElement("input"), { type: "range", min, max, step: stepBy, value: start });
+      const out = document.createElement("output");
+      const set = (v) => {
+        input.value = v;
+        out.textContent = (+v).toFixed(digits) + unit;
+        document.documentElement.style.setProperty(name, v + unit);
+      };
+      input.addEventListener("input", () => set(input.value));
+      out.textContent = start.toFixed(digits) + unit;
+      row.append(title, input, out);
+      box.appendChild(row);
+      return { name, start, set };
+    });
+    return { els: [head, box], items };
+  };
+  const lines = typeSection("Line spacing", SPACING);
+  const letters = typeSection("Letter spacing", TRACKING);
+  const spacing = [...lines.items, ...letters.items];
 
-  box.append(pick, rows, head, typeRows, btns);
+  box.append(pick, rows, ...lines.els, ...letters.els, btns);
   document.body.appendChild(box);
 
   // (re)build the sliders for the way that's on

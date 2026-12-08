@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.ico?v=4" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=4">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
-<link rel="stylesheet" href="style.css?v=20261401">
+<link rel="stylesheet" href="style.css?v=20261447">
 <script>try{localStorage.removeItem("theme");var t=sessionStorage.getItem("theme")}catch(e){}if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 </head>
 <body>
@@ -16,49 +16,42 @@
   <a class="masthead" href="index.html" aria-label="Michael Ottiger"><span class="name-art"></span></a>
 
   <main>
+    <!-- (the page's title, for screen readers and search engines only: on screen the list speaks for itself) -->
+    <h1 class="visually-hidden">Projects</h1>
+
+    <!-- A quiet index: each project is three short lines, the way it introduces itself at the top of
+         its own page (its name, the kind of work, one line about it), only smaller. Each one opens
+         its project's page. The ids let a link land on a project here (projects.html#orangeball). -->
     <section class="block">
-      <h1>Projects</h1>
       <p class="muted">Placeholder: one line on the kind of things you make.</p>
-    </section>
-
-    <!-- Each card opens its project's own page (nibble.html and so on). Its id matches its orb in
-         script.js (PROJECTS). Point at a picture and a drop of ink carrying "view project" follows
-         your pointer across it. -->
-    <section class="block projects">
-      <a class="project" id="nibble" href="nibble.html">
-        <div class="meta"><span class="muted">01</span><span class="muted">Design &amp; development &middot; 2026</span></div>
-        <h2>Nibble</h2>
-        <p class="muted">Apple Watch app built with Swift and SwiftUI. Replace with one line on what it does.</p>
-        <ul class="pebbles small"><li>Swift</li><li>SwiftUI</li><li>watchOS</li></ul>
-        <div class="photo wide">Screenshot</div>
-      </a>
-
-      <a class="project" id="orangeball" href="orangeball.html">
-        <div class="meta"><span class="muted">02</span><span class="muted">Graphic design &amp; data&nbsp;analysis&nbsp;&middot;&nbsp;2026</span></div>
-        <h2>Orangeball</h2>
-        <p class="muted">NBA statistical analysis, presented through editorial design.</p>
-        <ul class="pebbles small"><li>Tool</li><li>Tool</li></ul>
-        <!-- three covers fanned out on the panel's color, like a corner of the pile on its page
-             (.photo.fan in style.css). The middle one, on top, is last so it's drawn last. -->
-        <div class="photo wide fan" role="img" aria-label="Three Orangeball post covers: Dogwalk, Knicks vs. Sixers and MIP Ranked">
-          <img src="images/orangeball/dogwalk/cover.jpg" alt="" loading="lazy">
-          <img src="images/orangeball/mip-ranked/cover.jpg" alt="" loading="lazy">
-          <img src="images/orangeball/knicks-sixers/cover.jpg" alt="" loading="lazy">
-        </div>
-      </a>
-
-      <a class="project" id="moldable-objects" href="moldable-objects.html">
-        <div class="meta"><span class="muted">03</span><span class="muted">Your role &middot; 2026</span></div>
-        <h2>Moldable Objects</h2>
-        <p class="muted">Placeholder description of the project and what you did.</p>
-        <ul class="pebbles small"><li>Tool</li><li>Tool</li></ul>
-        <div class="photo wide">Screenshot</div>
-      </a>
+      <ol class="project-index">
+        <li id="nibble"><a href="nibble.html">
+          <span class="pi-num" aria-hidden="true">01</span>
+          <span class="pi-name">Nibble</span>
+          <span class="pi-year">2026</span>
+          <span class="pi-kind">Design &amp; development</span>
+          <span class="pi-line">Apple Watch app built with Swift and SwiftUI. Replace with one line on what it does.</span>
+        </a></li>
+        <li id="orangeball"><a href="orangeball.html">
+          <span class="pi-num" aria-hidden="true">02</span>
+          <span class="pi-name">Orangeball</span>
+          <span class="pi-year">2026</span>
+          <span class="pi-kind">Graphic design &amp; data analysis</span>
+          <span class="pi-line">NBA statistical analysis, presented through editorial design.</span>
+        </a></li>
+        <li id="moldable-objects"><a href="moldable-objects.html">
+          <span class="pi-num" aria-hidden="true">03</span>
+          <span class="pi-name">Moldable Objects</span>
+          <span class="pi-year">2026</span>
+          <span class="pi-kind">Your role</span>
+          <span class="pi-line">Placeholder description of the project and what you did.</span>
+        </a></li>
+      </ol>
     </section>
   </main>
 </div>
 
 <footer class="site-footer"><p class="now" data-now></p>&copy; <span data-year></span> Michael Ottiger</footer>
-<script src="script.js?v=20261401"></script>
+<script src="script.js?v=20261447"></script>
 </body>
 </html>

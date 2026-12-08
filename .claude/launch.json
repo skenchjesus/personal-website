@@ -2,12 +2,6 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "NBA Scoreboard",
-      "runtimeExecutable": "python3",
-      "runtimeArgs": ["nba_scoreboard.py"],
-      "port": null
-    },
-    {
       "name": "personal-site",
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "4173"],

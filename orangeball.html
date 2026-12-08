@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon.ico?v=4" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=4">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
-<link rel="stylesheet" href="style.css?v=20261401">
+<link rel="stylesheet" href="style.css?v=20261447">
 <script>try{localStorage.removeItem("theme");var t=sessionStorage.getItem("theme")}catch(e){}if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 </head>
 <!-- A project's own page (its card on projects.html and its orb both link here).
@@ -27,19 +27,42 @@
     <main class="case-body">
       <a class="back-link" href="projects.html"><span class="arrow">&larr;</span> all projects</a>
 
+      <!-- A project page is put together from a kit, in this order, and every project uses the parts
+           that suit it: the lead (picture, title, one line, and the facts: your role, the tools, where
+           to see it), an overview (what it is and why you made it), the work itself, the process and
+           the decisions in it, the results, what it teaches you, and the next project. The lead, the
+           facts and the reflection are on every page; the middle can be different every time. -->
+
       <!-- The lead: the picture the ink lands on, and the notes beside it. -->
       <header class="lead-head">
         <figure class="lead" data-lead style="--tilt: -2deg">
           <img src="images/orangeball/built-to-survive/01.jpg" alt="Orangeball's Built to Survive post: its cover">
         </figure>
         <div class="lead-notes">
-          <h1 class="d-title"><span class="d-logo" role="img" aria-label="Orangeball" style="--src: url(images/orangeball/logo.svg); --ar: 797 / 217"></span></h1>
+          <!-- the name in type, then a thin rule, then the logo: one line, read left to right, so the
+               name comes first and the logo follows it. aria-hidden: a screen reader skips the logo,
+               since the title just said the name. -->
+          <div class="lead-title">
+            <h1 class="d-title">Orangeball</h1>
+            <span class="d-logo lead-logo" aria-hidden="true" style="--src: url(images/orangeball/logo.svg); --ar: 797 / 217"></span>
+          </div>
           <p class="d-meta">Graphic design &amp; data&nbsp;analysis&nbsp;&middot;&nbsp;2026</p>
           <p class="d-sum">NBA statistical analysis, presented through editorial design.</p>
+          <!-- the facts: a list of terms (dt) and what they are (dd) -->
+          <dl class="lead-facts">
+            <div><dt>My role</dt><dd>research, design, analysis, social media management</dd></div>
+            <div><dt>Tools I used</dt><dd><ul class="pebbles small"><li>Illustrator</li><li>Photoshop</li><li>RStudio</li><li>Claude Code</li><li>My big brain</li></ul></dd></div>
+            <div><dt>See it</dt><dd><a href="https://www.instagram.com/__orangeball/" target="_blank" rel="noopener">@__orangeball</a> on instagram</dd></div>
+          </dl>
         </div>
       </header>
 
-      <!-- Every post, scattered on the page like prints on a table. Drag them around (on a phone,
+      <section class="block">
+        <h2 class="label">Overview</h2>
+        <p>Placeholder: what Orangeball is, and why you started it. The question or itch behind it, who it's for, and what you wanted it to do that nothing else did.</p>
+      </section>
+
+      <!-- The archive: every post, scattered on the page like prints on a table. Drag them around (on a phone,
            hold one for a moment first); a tap opens a post to read through its slides (swipe, the
            arrow keys, or tap the right or left side of a slide).
            Each post's pictures are in images/orangeball/<its name>/: 01.jpg, 02.jpg, ... are its slides
@@ -51,7 +74,7 @@
            the smaller the prints, so they all fit (their biggest size: --tw in style.css).
            Square posts: put style="--ratio: 1" on .scatter. -->
       <section class="block">
-        <span class="label">Every post</span>
+        <h2 class="label">The archive</h2>
         <div class="table">
           <div class="scatter">
             <figure class="issue">
@@ -316,22 +339,12 @@
             </figure>
           </div>
         </div>
-        <p class="table-note">Pick one up and move it, or tap one to read it.</p>
+        <p class="table-note">Go ahead, pick one up and give it a read</p>
       </section>
 
       <section class="block">
-        <span class="label">Tools</span>
-        <ul class="pebbles"><li>Tool</li><li>Tool</li></ul>
-      </section>
-
-      <section class="block">
-        <span class="label">The idea</span>
-        <p>Placeholder: what problem this solves, who it's for, and why you wanted to make it.</p>
-      </section>
-
-      <section class="block">
-        <span class="label">How it works</span>
-        <p>Placeholder: the key screens or moments, and the decisions behind them.</p>
+        <h2 class="label">Process</h2>
+        <p>Placeholder: how a post comes together, from the question to the finished slides. Where the numbers come from and how you work them out in RStudio, how you sketch the layout, what gets cut. Early drafts and dead ends belong here too.</p>
         <!-- Two slides from one post, side by side: the key that explains the scale, then the scale
              at work. (The slides are 4:5, the shape --r gives the boxes, so nothing is cropped.) -->
         <div class="case-pair">
@@ -340,13 +353,28 @@
         </div>
       </section>
 
+      <!-- Two or three choices you made, each with why: the reasoning is what a reader is after. -->
       <section class="block">
-        <span class="label">What I learned</span>
-        <p>Placeholder: what was hard, what you'd do differently, and what's next for it.</p>
+        <h2 class="label">Key decisions</h2>
+        <ul class="decisions">
+          <li><strong>Placeholder: a choice you made.</strong> Placeholder: why, and what you gave up for it.</li>
+          <li><strong>Placeholder: a choice you made.</strong> Placeholder: why, and what you gave up for it.</li>
+          <li><strong>Placeholder: a choice you made.</strong> Placeholder: why, and what you gave up for it.</li>
+        </ul>
       </section>
 
       <section class="block">
-        <span class="label">Next project</span>
+        <h2 class="label">Results</h2>
+        <p>Placeholder: what happened. Followers, a post that spread, what people said. Rough or modest numbers are fine; they make it real.</p>
+      </section>
+
+      <section class="block">
+        <h2 class="label">What it teaches me</h2>
+        <p>Placeholder: what Orangeball keeps teaching you, about design, about data, or about making something every week. What you'd do differently, and what's next for it.</p>
+      </section>
+
+      <section class="block">
+        <h2 class="label">Next project</h2>
         <ul class="link-list">
           <li><a class="quiet" href="moldable-objects.html">Moldable Objects <span class="arrow">&rarr;</span></a></li>
         </ul>
@@ -356,6 +384,6 @@
 
   <footer class="site-footer"><p class="now" data-now></p>&copy; <span data-year></span> Michael Ottiger</footer>
 </div>
-<script src="script.js?v=20261401"></script>
+<script src="script.js?v=20261447"></script>
 </body>
 </html>
