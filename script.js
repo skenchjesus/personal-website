@@ -106,10 +106,10 @@ function readInkColor() {
 }
 
 // The switch: a dot in the bottom-left, no words (a screen reader hears its label). One per clock:
-// - on the home page the clock has the bottom-right corner, so the dot gets a line of its own in the
-//   other corner: a copy of the clock's line with no words in it. Because it's the same kind of line
-//   (same font size, same height, same distance from the bottom), the dot lands on exactly the same
-//   baseline as the time, with no measuring.
+// - on the home page the clock and the sign-off have the bottom-right corner, so the dot gets a line
+//   of its own in the other corner: a copy of the clock's line with no words in it. Because it's the
+//   same kind of line as the sign-off under the clock (same font size, same height, same distance
+//   from the bottom), the dot lands on exactly the same baseline as the ©, with no measuring.
 // - on the other pages the clock is down in the footer in the bottom-right, and the dot leads it.
 // Pointed at, the dot says what a click will do, just to its right: "let there be light" (in dark
 // mode) or "let there be darkness" (in light mode); applyTheme below picks the words. On the other
@@ -1290,12 +1290,13 @@ const ORB_SIZE = inline ? 1 : 40 / 56;
   hintMorph.host = rail;
   hintScope = rail;
 }
-// On the home page the hint shares the bottom row with the clock (bottom right). If the window is
-// too narrow for the hint to sit centred there without running into the clock, it moves up a row.
+// On the home page the hint shares the bottom row with the sign-off (bottom right, under the clock).
+// If the window is too narrow for the hint to sit centred there without running into it, it moves
+// up above the clock (the clock is wider than the sign-off, so it wouldn't fit beside that either).
 // The row is chosen for the longest hint, so it never jumps up or down while the words change.
-const clockEl = document.querySelector(".landing .now[data-now]"); // (the clock, not the dot's line)
+const signOffEl = document.querySelector(".landing .sign-off");
 function fitHintRow() {
-  if (!clockEl) return;
+  if (!signOffEl) return;
   const probe = document.createElement("span"); // (an invisible copy of the hint, just to measure)
   probe.className = "orb-hint";
   probe.style.visibility = "hidden";
@@ -1303,9 +1304,8 @@ function fitHintRow() {
   hintScope.appendChild(probe);
   const halfHint = probe.offsetWidth / 2;
   probe.remove();
-  const clockLeft = clockEl.getBoundingClientRect().left;
-  // (32px of breathing room, which also covers the clock growing a digit at 10 o'clock)
-  root.classList.toggle("hint-raised", innerWidth / 2 + halfHint + 32 > clockLeft);
+  const signOffLeft = signOffEl.getBoundingClientRect().left;
+  root.classList.toggle("hint-raised", innerWidth / 2 + halfHint + 32 > signOffLeft); // (32px to breathe)
 }
 fitHintRow();
 addEventListener("resize", fitHintRow);

@@ -717,7 +717,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
    so it follows light and dark mode with the words. The file is only its shape: as a mask, it lets
    the color behind it show through where the tile is, and nothing where the m is cut out. Sized to
    sit inside the line, so the footer doesn't grow, and lowered to center on the capitals. */
-.site-footer .sign {
+.sign {
   display: inline-block;
   height: 1.25em;
   aspect-ratio: 652 / 390;
@@ -968,9 +968,9 @@ html:has(.orb-wrap.is-carousel) { touch-action: pan-y; }
 .hint-on .orb-hint { opacity: 1; }
 .hint-on.hint-wait .orb-hint { transition-delay: 1.4s; }
 
-/* The hint sits in the bottom row, centred: on the home page on the same line as the clock (when
+/* The hint sits in the bottom row, centred: on the home page on the same line as the sign-off (when
    the window is too narrow for the two side by side, script.js adds hint-raised and the hint
-   sits just above the clock instead: see fitHintRow). */
+   sits just above the clock instead, clear of both: see fitHintRow). */
 .hint-rail {
   position: fixed;
   left: 0;
@@ -987,7 +987,7 @@ html:has(.orb-wrap.is-carousel) { touch-action: pan-y; }
   translate: -50% 0;
   text-align: center;
 }
-.hint-raised .hint-rail { bottom: 3.15rem; }
+.hint-raised .hint-rail { bottom: calc(3.15rem + var(--foot-row)); } /* (above the clock) */
 /* on the reading pages the floating orb lives down in a corner and its orbs fan out above it, so the
    hint floats just under the header instead (script.js sets its top), on a backing so it stays
    readable over the text */
@@ -1562,7 +1562,13 @@ html.case-open::-webkit-scrollbar { display: none; }
   .now:has(.theme-dot:hover) .now-swap > :not(.theme-say) { opacity: 0; }
 }
 
-.landing .now {
+/* The bottom of the home page is laid out like the other pages' footers: the clock, and under it the
+   sign-off (the mark and the ©). --foot-row is the step from one footer line to the next, the same
+   as in those footers: a line of the small capitals (their size times the page's 1.8 line height)
+   plus the 0.6rem gap under the clock. */
+.landing { --foot-row: calc(var(--caps) * 1.8 + 0.6rem); }
+.landing .now,
+.landing .sign-off {
   position: fixed;
   bottom: 1.25rem; /* the bottom-right corner (the pages have the top-right) */
   right: 1.5rem;
@@ -1570,7 +1576,16 @@ html.case-open::-webkit-scrollbar { display: none; }
   text-align: right;
   z-index: 1;
 }
-/* the light/dark dot's own line: the same as the clock's, in the opposite corner, under your name */
+.landing .now[data-now] { bottom: calc(1.25rem + var(--foot-row)); } /* the clock: a line up */
+.landing .sign-off {
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted);
+}
+/* the light/dark dot's own line: the same kind of line as the sign-off's, in the opposite corner,
+   under your name, so the dot sits on the sign-off's baseline along the bottom edge */
 .landing .theme-corner { right: auto; left: 1.5rem; }
 
 /* ---------- Header: your name on the left, the pages on the right ---------- */
@@ -1865,6 +1880,7 @@ html.case-open::-webkit-scrollbar { display: none; }
 .landing-banner,
 .name-row.on-page,
 .landing .now,
+.landing .sign-off,
 .landing .hint-rail,
 .landing .detail-card,
 .site-footer {
