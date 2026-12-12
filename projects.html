@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Projects — Michael Ottiger</title>
-<link rel="icon" href="favicon.ico?v=4" sizes="48x48">
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=4">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
-<link rel="stylesheet" href="style.css?v=20261447">
+<link rel="icon" href="favicon.ico?v=5" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=5">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=5">
+<link rel="stylesheet" href="style.css?v=20261451">
 <script>try{localStorage.removeItem("theme");var t=sessionStorage.getItem("theme")}catch(e){}if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 </head>
 <body>
@@ -19,39 +19,84 @@
     <!-- (the page's title, for screen readers and search engines only: on screen the list speaks for itself) -->
     <h1 class="visually-hidden">Projects</h1>
 
-    <!-- A quiet index: each project is three short lines, the way it introduces itself at the top of
-         its own page (its name, the kind of work, one line about it), only smaller. Each one opens
-         its project's page. The ids let a link land on a project here (projects.html#orangeball). -->
-    <section class="block">
-      <p class="muted">Placeholder: one line on the kind of things you make.</p>
-      <ol class="project-index">
-        <li id="nibble"><a href="nibble.html">
-          <span class="pi-num" aria-hidden="true">01</span>
-          <span class="pi-name">Nibble</span>
-          <span class="pi-year">2026</span>
-          <span class="pi-kind">Design &amp; development</span>
-          <span class="pi-line">Apple Watch app built with Swift and SwiftUI. Replace with one line on what it does.</span>
-        </a></li>
-        <li id="orangeball"><a href="orangeball.html">
-          <span class="pi-num" aria-hidden="true">02</span>
-          <span class="pi-name">Orangeball</span>
-          <span class="pi-year">2026</span>
-          <span class="pi-kind">Graphic design &amp; data analysis</span>
-          <span class="pi-line">NBA statistical analysis, presented through editorial design.</span>
-        </a></li>
-        <li id="moldable-objects"><a href="moldable-objects.html">
-          <span class="pi-num" aria-hidden="true">03</span>
-          <span class="pi-name">Moldable Objects</span>
-          <span class="pi-year">2026</span>
-          <span class="pi-kind">Your role</span>
-          <span class="pi-line">Placeholder description of the project and what you did.</span>
-        </a></li>
-      </ol>
+    <!-- The projects. Each one is a single item in the list, and the item holds all of it, the way
+         the project introduces itself at the top of its own page:
+           .pi-visual   its picture (aria-hidden: decoration, so a screen reader skips it)
+           .pi-link     the link: number, name, year, and the kind of work
+           .pi-sum      one line about it
+           .pi-facts    your role, and the tools
+         On a phone or a touch screen each is a card. With a mouse on a wider screen the list shows
+         just the names, and a preview beside it shows the rest (script.js builds the preview from
+         these same items, so there's nothing else to add). To add a project, copy an item.
+         The ids let a link land on a project here (projects.html#orangeball). -->
+    <section class="block index-split">
+      <div class="index-list">
+        <ol class="project-index">
+          <li id="nibble">
+            <div class="pi-visual" aria-hidden="true">
+              <div class="pv-watch">
+                <div class="pv-band"></div>
+                <div class="pv-body"><div class="pv-screen">its screens<br>go here</div><i class="pv-crown"></i></div>
+                <div class="pv-band"></div>
+              </div>
+            </div>
+            <a class="pi-link" href="nibble.html">
+              <span class="pi-num" aria-hidden="true">01</span>
+              <span class="pi-name">Nibble</span>
+              <span class="pi-year">2026</span>
+              <span class="pi-kind">Design &amp; development</span>
+            </a>
+            <p class="pi-sum">Apple Watch app built with Swift and SwiftUI. Replace with one line on what it does.</p>
+            <dl class="pi-facts">
+              <div><dt>Role</dt><dd>Design and development</dd></div>
+              <div><dt>Tools</dt><dd><ul class="pebbles small"><li>Swift</li><li>SwiftUI</li><li>watchOS</li></ul></dd></div>
+            </dl>
+          </li>
+          <li id="orangeball">
+            <div class="pi-visual" aria-hidden="true">
+              <div class="pv-pile">
+                <img src="images/orangeball/dpoy-ranked/cover.jpg" alt="" loading="lazy" decoding="async">
+                <img src="images/orangeball/knicks-sixers/cover.jpg" alt="" loading="lazy" decoding="async">
+                <img src="images/orangeball/mip-ranked/cover.jpg" alt="" loading="lazy" decoding="async">
+                <img src="images/orangeball/harden-hall-of-famer/cover.jpg" alt="" loading="lazy" decoding="async">
+                <img src="images/orangeball/built-to-survive/cover.jpg" alt="" loading="lazy" decoding="async">
+              </div>
+            </div>
+            <a class="pi-link" href="orangeball.html">
+              <span class="pi-num" aria-hidden="true">02</span>
+              <span class="pi-name">Orangeball</span>
+              <span class="pi-year">2026</span>
+              <span class="pi-kind">Graphic design &amp; data analysis</span>
+            </a>
+            <p class="pi-sum">NBA statistical analysis, presented through editorial design.</p>
+            <dl class="pi-facts">
+              <div><dt>Role</dt><dd>Research, design, analysis, social media management</dd></div>
+              <div><dt>Tools</dt><dd><ul class="pebbles small"><li>Illustrator</li><li>Photoshop</li><li>RStudio</li><li>Claude Code</li><li>My big brain</li></ul></dd></div>
+            </dl>
+          </li>
+          <li id="moldable-objects">
+            <div class="pi-visual pv-shots" aria-hidden="true">
+              <span>photo</span><span>photo</span><span>photo</span>
+            </div>
+            <a class="pi-link" href="moldable-objects.html">
+              <span class="pi-num" aria-hidden="true">03</span>
+              <span class="pi-name">Moldable Objects</span>
+              <span class="pi-year">2026</span>
+              <span class="pi-kind">Your role</span>
+            </a>
+            <p class="pi-sum">Placeholder description of the project and what you did.</p>
+            <dl class="pi-facts">
+              <div><dt>Role</dt><dd>Your role</dd></div>
+              <div><dt>Tools</dt><dd><ul class="pebbles small"><li>Tool</li><li>Tool</li></ul></dd></div>
+            </dl>
+          </li>
+        </ol>
+      </div>
     </section>
   </main>
 </div>
 
-<footer class="site-footer"><p class="now" data-now></p>&copy; <span data-year></span> Michael Ottiger</footer>
-<script src="script.js?v=20261447"></script>
+<footer class="site-footer"><p class="now" data-now></p><span class="sign" aria-hidden="true"></span>&copy; <span data-year></span> Michael Ottiger</footer>
+<script src="script.js?v=20261451"></script>
 </body>
 </html>

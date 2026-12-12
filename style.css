@@ -223,21 +223,26 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .photo.square { aspect-ratio: 1; }
 
 /* ---------- Project index (the projects page) ----------
-   A quiet list: each project is three short lines, the way it introduces itself at the top of its
-   own page (its name, the kind of work in small capitals, one line about it), only smaller. The
-   number sits in a narrow column on the left and the year on the right, so the names line up.
-   Pointing at one fades the others back and nudges it along, like the lists of links on the about
-   and contact pages. */
-.project-index { list-style: none; margin: 3.5rem 0 0; padding: 0; }
-.project-index li + li { margin-top: 2.4rem; }
-.project-index li { scroll-margin-top: 4rem; } /* (a link straight to one stops short of the header) */
-.project-index a {
+   Every project is one item in the list, and the item holds all of it, the way the project
+   introduces itself at the top of its own page: its picture (.pi-visual), the link with its number,
+   name, year and the kind of work, one line about it (.pi-sum), and the facts (.pi-facts: your role
+   and the tools).
+   On a phone or a touch screen each one is a card: the picture, then the words, and a tap anywhere
+   on it opens the project. With a mouse on a wider screen the list sits beside a preview instead
+   (see "The index beside a preview", below): the list shows just the names, and the preview shows
+   the rest, for whichever one you're pointing at. */
+.project-index { list-style: none; margin: 0; padding: 0; }
+.project-index > li { position: relative; scroll-margin-top: 4rem; transition: opacity 0.25s; }
+.project-index > li + li { margin-top: 3.25rem; }
+.pi-link {
   display: grid;
   grid-template-columns: 2.25rem 1fr auto;
   align-items: baseline; /* (the number, the name and the year sit on one line) */
   text-decoration: none;
-  transition: opacity 0.25s, translate 0.4s var(--ease);
 }
+/* (the link stretched over its whole card: an empty box, laid over the card, that's part of the link,
+   so a tap on the picture or the words opens the project too) */
+.pi-link::after { content: ""; position: absolute; inset: 0; }
 .pi-num, .pi-year, .pi-kind {
   font-family: var(--font-ui);
   font-size: var(--caps);
@@ -246,14 +251,194 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   color: var(--muted);
 }
 .pi-name { font-size: 1rem; font-weight: 600; letter-spacing: -0.005em; line-height: 1.4; }
-.pi-kind, .pi-line { grid-column: 2 / -1; } /* (under the name, from its left edge to the year's right) */
-.pi-kind { margin-top: 0.15rem; line-height: 1.6; }
-.pi-line { margin-top: 0.2rem; max-width: 46ch; color: var(--muted); line-height: 1.6; }
+.pi-kind { grid-column: 2 / -1; margin-top: 0.15rem; line-height: 1.6; } /* (under the name) */
+
+.pi-visual {
+  position: relative;
+  display: grid;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 1rem;
+  border-radius: var(--r-lg);
+  background: var(--photo-bg);
+  overflow: hidden;
+}
+.pi-sum, .pi-facts { margin-left: 2.25rem; } /* (lined up with the name) */
+.pi-sum { margin-top: 0.6rem; margin-bottom: 0; color: var(--muted); line-height: 1.6; }
+.pi-facts { display: grid; gap: 0.75rem; margin-top: 1rem; margin-bottom: 0; }
+.pi-facts dt {
+  margin: 0 0 0.25rem;
+  font-family: var(--font-ui);
+  font-size: var(--caps);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pi-facts dd { margin: 0; font-size: 0.9rem; line-height: 1.4; }
+.pi-facts .pebbles.small { margin: 0.3rem 0 0; }
+
 /* (the others fade only while one is pointed at or tabbed to, not when the pointer is in the gaps) */
-.project-index:has(a:focus-visible) a:not(:focus-visible) { opacity: 0.35; }
+.project-index:has(.pi-link:focus-visible) > li:not(:has(.pi-link:focus-visible)) { opacity: 0.35; }
 @media (hover: hover) {
-  .project-index:has(a:hover) a:not(:hover) { opacity: 0.35; }
-  .project-index a:hover { translate: 4px 0; }
+  .project-index:has(> li:hover) > li:not(:hover) { opacity: 0.35; }
+}
+
+/* The pictures, until there are real ones. (aria-hidden on them: they're decoration, so a screen
+   reader goes straight to the words.) */
+/* Orangeball: a few of its covers, piled up in a square in the middle */
+.pv-pile { position: relative; height: 100%; aspect-ratio: 1; max-width: 100%; justify-self: center; }
+.pv-pile img {
+  position: absolute;
+  height: 44%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.2);
+  -webkit-user-drag: none;
+}
+.pv-pile img:nth-child(1) { left: 6%;  top: 6%;  rotate: -8deg; }
+.pv-pile img:nth-child(2) { left: 59%; top: 4%;  rotate: 6deg; }
+.pv-pile img:nth-child(3) { left: 5%;  top: 50%; rotate: 5deg; }
+.pv-pile img:nth-child(4) { left: 60%; top: 49%; rotate: -5deg; }
+.pv-pile img:nth-child(5) { left: 28%; top: 22%; height: 56%; rotate: -2deg; }
+/* Nibble: a drawing of the watch */
+.pv-watch { position: absolute; left: 50%; top: 50%; translate: -50% -50%; height: 84%; aspect-ratio: 0.6; display: flex; flex-direction: column; align-items: center; }
+.pv-band { flex: 1; width: 72%; background: color-mix(in srgb, var(--fg) 10%, var(--photo-bg)); border-radius: 12px; }
+.pv-body { position: relative; width: 100%; aspect-ratio: 0.84; padding: 8%; background: var(--fg); border-radius: 30% / 26%; }
+.pv-screen {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  background: #000;
+  color: #77777d;
+  border-radius: 24% / 20%;
+  font-family: var(--font-ui);
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  text-align: center;
+  line-height: 1.5;
+}
+.pv-crown { position: absolute; right: -6%; top: 26%; width: 6%; height: 17%; background: var(--fg); border-radius: 3px; }
+/* Moldable Objects: spaces for its photos */
+.pv-shots { grid-template-columns: 1fr 1fr; grid-template-rows: 1.4fr 1fr; gap: 8px; padding: 12px; }
+.pv-shots > span {
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--fg) 6%, var(--photo-bg));
+  color: var(--photo-fg);
+  font-family: var(--font-ui);
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+}
+.pv-shots > span:first-child { grid-column: 1 / -1; }
+
+/* ---------- The index beside a preview ----------
+   With a mouse, on anything wider than a phone. The list on the left shows just the names; on the
+   right, a preview of whichever project you last pointed at or tabbed to, made from that project's
+   own picture, line and facts (script.js: PROJECT PREVIEW builds it and adds .has-preview), with a
+   way in at the bottom. A little drop of ink takes the place of that project's number.
+   The list's box is exactly as tall as the preview, so the list never runs past the preview's top or
+   bottom edge: once there are more projects than fit, it scrolls inside its box, and fades out at
+   whichever edge has more to come. */
+.index-list { position: relative; } /* (the drop is placed inside the list, so it scrolls with it) */
+.index-preview, .index-mark { display: none; }
+
+/* (registered, so the fades can ease in and out: a plain custom property would just jump) */
+@property --fade-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+
+@media (min-width: 761px) and (hover: hover) {
+  .index-split.has-preview {
+    --wide: min(1040px, var(--room));
+    width: var(--wide);
+    margin-inline: calc((100% - var(--wide)) / 2); /* (out of the reading column, centered) */
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(2rem, 6vw, 5.5rem);
+  }
+  .has-preview .index-list {
+    align-self: stretch; /* as tall as the preview beside it... */
+    contain: size;       /* ...and never taller: "size" means its own content can't make it grow */
+    overflow: hidden auto; /* (across: nothing to see; down: it scrolls) */
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--fg) 25%, transparent) transparent;
+    /* The fades: the mask shows the list where it's black and hides it where it's transparent, and
+       it stays put while the list scrolls under it. Each fade is 0 tall until there's more that way. */
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-end)), transparent);
+    transition: --fade-top 0.3s, --fade-end 0.3s;
+  }
+  .has-preview .index-list.more-above { --fade-top: 3rem; }
+  .has-preview .index-list.more-below { --fade-end: 3rem; }
+
+  /* In the list, just the names: the picture goes, and the line and the facts are kept for screen
+     readers only (the preview shows them on screen). No focus ring here: the drop and the dimming
+     already say which one you're on, and the ring would be cut off at the box's edges anyway. */
+  .has-preview .project-index > li + li { margin-top: 1.9rem; }
+  .has-preview .index-list .pi-visual { display: none; }
+  .has-preview .index-list :is(.pi-sum, .pi-facts) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .has-preview .pi-link { outline: none; }
+  .has-preview .pi-num { transition: opacity 0.3s; }
+  .has-preview .is-shown .pi-num { opacity: 0; }
+
+  .index-mark {
+    display: block;
+    position: absolute;
+    left: 1px;
+    top: 0;
+    width: 9px;
+    height: 9px;
+    background: var(--accent);
+    animation: blob-morph 7s ease-in-out infinite;
+    transition: translate 0.55s var(--ease);
+    pointer-events: none;
+  }
+
+  /* The preview: as tall as fits the window under the header, with room left at the bottom for the
+     corner orb. Each project's view sits in the same spot, one showing at a time: its picture takes
+     whatever room the words below it leave. */
+  .index-preview {
+    display: grid;
+    align-self: start;
+    height: clamp(24rem, 100svh - 15rem, 46rem);
+    text-decoration: none;
+    color: inherit;
+  }
+  .pv {
+    grid-area: 1 / 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    opacity: 0;
+    transition: opacity 0.45s ease;
+  }
+  .pv.is-on { opacity: 1; }
+  .pv .pi-visual { flex: 1; min-height: 0; aspect-ratio: auto; margin: 0; }
+  .pv .pi-sum, .pv .pi-facts { margin-left: 0; }
+  .pv .pi-sum { margin-top: 1.1rem; color: var(--fg); }
+  .pv .pi-facts { grid-template-columns: 1fr 1fr; column-gap: 1.5rem; }
+  .pv-go {
+    align-self: start;
+    margin-top: 1.1rem;
+    font-family: var(--font-ui);
+    font-size: 0.85rem;
+    border-bottom: 1px solid currentColor;
+    padding-bottom: 1px;
+    line-height: 1.3;
+    transition: color 0.2s;
+  }
+  .index-preview:hover .pv-go { color: var(--hot); }
 }
 
 /* ---------- Screenshots on a project's page ----------
@@ -527,6 +712,19 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   letter-spacing: var(--track);
   text-transform: uppercase;
   color: var(--muted);
+}
+/* Your mark, signing off before the ©: the M tile (images/mark.svg), drawn in the footer's own color
+   so it follows light and dark mode with the words. The file is only its shape: as a mask, it lets
+   the color behind it show through where the tile is, and nothing where the m is cut out. Sized to
+   sit inside the line, so the footer doesn't grow, and lowered to center on the capitals. */
+.site-footer .sign {
+  display: inline-block;
+  height: 1.25em;
+  aspect-ratio: 652 / 390;
+  margin-right: 0.75em;
+  vertical-align: -0.27em;
+  background: currentColor;
+  mask: url(images/mark.svg) center / contain no-repeat;
 }
 /* A page shorter than the window (Contact, on a big screen) would leave the footer partway up it.
    So a page with a footer is laid out as a column at least as tall as the window (100dvh: the

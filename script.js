@@ -4001,6 +4001,80 @@ document.addEventListener("keydown", (e) => {
 applyTheme(theme);
 
 // =====================================================================
+// PROJECT PREVIEW (the projects page). With a mouse on a wider screen, the list shows just the
+// names, and a preview beside it shows the rest of whichever project you point at or tab to: its
+// picture, its line, its facts, and a way in. A little drop of ink glides to that project in the
+// list, taking the place of its number. (On a phone or a touch screen none of this shows: style.css
+// lays each project out as a card instead.)
+// The preview is built here from the list itself, a copy of each project's picture, line and facts,
+// so a project only ever has to be written once, in the list.
+// The list scrolls inside a box as tall as the preview (see style.css): here we also watch where
+// it's scrolled to, so it fades out only at an edge with more to come.
+// =====================================================================
+const indexList = document.querySelector(".index-list");
+if (indexList) {
+  // (">" : only the projects, not the little lists of tools inside them)
+  const rows = [...indexList.querySelectorAll(".project-index > li")];
+
+  // The preview: one link (only a shortcut for the pointer, so screen readers and the Tab key skip
+  // it: they have the list), holding one view per project, stacked in the same spot.
+  const preview = document.createElement("a");
+  preview.className = "index-preview";
+  preview.setAttribute("aria-hidden", "true");
+  preview.tabIndex = -1;
+  rows.forEach((li) => {
+    const view = document.createElement("div");
+    view.className = "pv";
+    view.dataset.for = li.id;
+    li.querySelectorAll(".pi-visual, .pi-sum, .pi-facts").forEach((part) => view.append(part.cloneNode(true)));
+    const go = document.createElement("span");
+    go.className = "pv-go";
+    go.textContent = "view project";
+    view.append(go);
+    preview.append(view);
+  });
+  indexList.after(preview);
+  indexList.closest(".index-split").classList.add("has-preview");
+
+  const mark = document.createElement("i");
+  mark.className = "index-mark";
+  mark.setAttribute("aria-hidden", "true");
+  indexList.append(mark);
+
+  let shown = rows[0];
+  const show = (li, glide) => {
+    shown = li;
+    rows.forEach((r) => r.classList.toggle("is-shown", r === li));
+    preview.querySelectorAll(".pv").forEach((v) => v.classList.toggle("is-on", v.dataset.for === li.id));
+    preview.href = li.querySelector(".pi-link").getAttribute("href");
+    // The drop goes beside the name, its middle on the name's line. Measured on screen, then turned
+    // into "how far down the list" by adding how far the list is scrolled: the drop lives inside the
+    // list, so from then on it scrolls with it.
+    const name = li.querySelector(".pi-name").getBoundingClientRect();
+    const y = name.top + name.height / 2 - indexList.getBoundingClientRect().top + indexList.scrollTop;
+    mark.style.transition = glide ? "" : "none"; // (no glide when it's first put in place)
+    mark.style.translate = `0 ${y - mark.offsetHeight / 2}px`;
+  };
+  rows.forEach((li) => {
+    const a = li.querySelector(".pi-link");
+    a.addEventListener("pointerenter", () => show(li, true));
+    a.addEventListener("focus", () => show(li, true));
+  });
+
+  const edges = () => {
+    const { scrollTop, scrollHeight, clientHeight } = indexList;
+    indexList.classList.toggle("more-above", scrollTop > 1);
+    indexList.classList.toggle("more-below", scrollTop + clientHeight < scrollHeight - 1);
+  };
+  indexList.addEventListener("scroll", edges, { passive: true });
+  addEventListener("resize", () => { show(shown, false); edges(); });
+
+  // Start on the first project, or on the one a link pointed to (projects.html#orangeball)
+  show(rows.find((r) => "#" + r.id === location.hash) || rows[0], false);
+  edges();
+}
+
+// =====================================================================
 // PHOTOS: each project screenshot spreads in like a drop of ink as it scrolls into view: a small
 // round drop that opens out into its rounded rectangle. On a project's page a tap opens a
 // screenshot large: it grows out of its spot on the page, its corners settling as it goes, and
