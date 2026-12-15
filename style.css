@@ -47,7 +47,10 @@
   /* the expanded project panel: its distance from the screen edges (script.js reads these) */
   --panel-pad: 16px;
   --panel-top: 55px;   /* the header ends about 39px down, so this leaves the same 16px as the sides */
-  --panel-bottom: 56px;
+  /* ...and the same 16px above the home page's clock, so the panel never runs into it: the clock's line
+     tops out 67px up (the sign-off 1.25rem up, a line of the small capitals for it, the 0.6rem gap and
+     a line for the clock: 20 + 18.7 + 9.6 + 18.7). A plain number, since script.js reads it. */
+  --panel-bottom: 83px;
 }
 /* (on a phone too: the page links are in a dropdown there, so the header is the same one row) */
 
@@ -699,12 +702,14 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 
 
 /* ---------- Footer ----------
-   The time and the ©, in the bottom-right corner of every page (the home page has a clock of its
-   own, fixed in that corner). Its right edge lines up with the menu's at the top (about / projects /
-   contact) and with the corner blob's, so a page opens with your name in the top-left and ends with
-   the time and the © in the bottom-right. It stops short of the very bottom, high enough to clear
-   the blob (.orb-wrap: 56px tall, 24px up from the bottom) with 1.5rem to spare, so at the end of a
-   page the two stack in the corner instead of overlapping. */
+   The time and the © at the foot of every page (the home page has its own, fixed in its bottom-right
+   corner). They go on the side away from the corner blob, so the page ends on one line: with the
+   blob in its usual bottom-right corner they sit bottom-left, under your name in the top-left; with
+   the blob dragged left or to the top they sit on the right, under the menu (about / projects /
+   contact). See "the blob's row" below.
+   On a phone there's no room for the two side by side, so the footer stops short of the very bottom,
+   high enough to clear the blob (.orb-wrap: 56px tall, 24px up from the bottom) with 1.5rem to
+   spare, and the two stack in the corner instead of overlapping. */
 .site-footer {
   padding: 0 1.5rem calc(24px + 56px + 1.5rem);
   text-align: right;
@@ -736,18 +741,24 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 body:has(> .site-footer) { display: flex; flex-direction: column; min-height: 100dvh; }
 body:has(> .site-footer) > .page { width: 100%; }
 body > .site-footer { margin-top: auto; }
-/* When the blob isn't in that corner (it can be dragged to any of six: see "Six anchors"), the footer
-   comes down into the blob's row instead, so the page ends on one line: the blob on one side, the
-   time and the © on the other, their middles level. 24px + 28px is the middle of a blob at the
+/* The blob's row: wherever there's room beside the blob (it can be dragged to any of six corners and
+   edges: see "Six anchors"), the footer comes down into the blob's row, so the page ends on one line:
+   the blob on one side, the time and the © on the other, their middles level. 24px + 28px is the middle of a blob at the
    bottom (24px up, plus half of its 56px). 2.3em is how far the middle of the footer's letters (from
    the tops of the clock's capitals to the ©'s baseline) sits above the footer's padding, so taking
    it off puts the two middles at the same height.
-   Only where they fit side by side: from 560px wide with the blob bottom-left (its label, "next: ...
-   ->", reaches about 250px in), from 660px with it bottom-centre (its label goes above it there), and
-   always with it at the top. Narrower than that (a phone) they stack, as in the bottom-right. */
+   Only where they fit side by side: from 560px wide with the blob in a bottom corner (its label,
+   "next: ... ->", reaches about 250px in from its side, the clock line about 240px from the other),
+   from 660px with it bottom-centre (its label goes above it there), and always with it at the top.
+   Narrower than that (a phone) they stack, the words over the blob.
+   With the blob bottom-right, the words move over to the left (text-align: left), the other side. */
 body:has(> .orb-wrap[data-pos^="top"]) .site-footer { padding-bottom: calc(24px + 28px - 2.3em); }
 @media (min-width: 560px) {
   body:has(> .orb-wrap[data-pos="bottom-left"]) .site-footer { padding-bottom: calc(24px + 28px - 2.3em); }
+  body:has(> .orb-wrap[data-pos="bottom-right"]) .site-footer {
+    padding-bottom: calc(24px + 28px - 2.3em);
+    text-align: left;
+  }
 }
 @media (min-width: 660px) {
   body:has(> .orb-wrap[data-pos="bottom-center"]) .site-footer { padding-bottom: calc(24px + 28px - 2.3em); }
@@ -1192,10 +1203,10 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
    .case-hero is the expanded panel as an ordinary box: the same size and place, the same picture,
    the same card along its bottom edge. A project's own page starts with it, and the project's
    details follow below (.case-rest).
-   On the home page script.js builds one (inside .case) once the panel has finished opening, and it
+   On the home page script.js builds one (inside .case) just as you go to the project's page, and it
    quietly takes over from the shader's rectangle (it's an exact copy, so you can't see the swap).
-   Unlike the shader's rectangle it's part of the page, so it can scroll up like the top of a page,
-   with the project's details, loaded in from its page, following on below. */
+   Then the page changes, and the box is held still while it does: the project's page starts with
+   the same panel in the same place (see "Between pages" below). */
 .case-hero {
   position: relative;
   margin: var(--panel-top) var(--panel-pad) var(--panel-bottom);
@@ -1216,8 +1227,8 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
    No panel. The page starts with the lead picture (data-lead in the page) and some notes beside
    it, on the page's own color, and everything after it is loose on the page. On the home page the
    ink grows out of the orb into the picture's exact place, turned the same way, and the picture
-   develops on it like a Polaroid; then the rest of the page comes in around it (script.js:
-   LEADING). */
+   develops on it like a Polaroid; then the project's own page takes over around it (script.js:
+   LEADING and HANDING OFF). */
 .lead-page .case-body,
 .case.is-lead .case-body { padding-top: calc(var(--panel-top) + 1rem); }
 .back-link {
@@ -1359,57 +1370,22 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .table .issue:focus-visible { outline-color: var(--fg); }
 .table-note { margin: 1rem 0 0; font-size: 0.8rem; color: var(--muted); }
 
-/* On the home page. Arriving: the ink is on its way to the picture's place, so the page is
-   see-through and everything in it waits, the picture too. Developing: the ink is there, and the
-   picture comes up on it. The moment it's up, the rest of the page comes in around it, the notes
-   first. Leaving is the same the other way round: the page goes, the picture fades back into the
-   ink, and the ink folds back into the orb. */
-.case.is-lead {
-  /* how far into its fade the picture looks finished: its fade is 0.45s (DEVELOP in script.js), but
-     it eases off, so it's 96% there by here. The rest of the page sets off then, on the picture's
-     own clock, instead of waiting out the whole fade and then easing in from a standstill. */
-  --formed: 0.35s;
-  --ease-out: cubic-bezier(0.25, 1, 0.5, 1); /* (off quickly, then settles: no slow start) */
-}
+/* On the home page the project's page is laid out see-through, only so the picture's place can be
+   measured: nothing in it shows but the picture, and that only once the ink is there. Arriving: the
+   ink is on its way. Developing: it's there, and the picture comes up on it; then the project's own
+   page takes over and brings everything else in around the picture (so nothing else starts coming
+   in here: two copies of the notes, one still moving, would show through each other as the pages
+   change over). Coming back with Back, the picture fades back into the ink, and the ink folds back
+   into the orb. */
 .case.is-lead .case-hero { display: none; }
-.case.is-lead .case-rest { transition: background-color 0.5s var(--ease-out); }
-.case.is-lead.is-arriving:not(.is-developing) .case-rest,
-.case.is-lead.is-leaving .case-rest { background-color: transparent; }
-/* (while it's see-through it lets taps through too: a tap on the orb then takes it straight back) */
-.case.is-lead.is-arriving .case-rest,
-.case.is-lead.is-leaving .case-rest { pointer-events: none; }
-.case.is-lead .lead img { transition: opacity 0.45s ease; }
-.case.is-lead.is-arriving:not(.is-developing) .lead img,
-.case.is-lead.is-undeveloping .lead img { opacity: 0; }
+/* (see-through to taps too: a tap on the orb takes it straight back) */
+.case.is-lead .case-rest { background-color: transparent; pointer-events: none; }
 .case.is-lead .lead-notes,
 .case.is-lead .back-link,
-.case.is-lead .case-body > :not(.lead-head, .back-link),
-.case.is-lead .site-footer { transition: opacity 0.6s var(--ease-out), translate 0.9s var(--ease); }
-/* (the sections' own rise as a page opens would win over the waiting: an animation beats a style. Here
-   the page's coming in is this fade instead.) */
-.case.is-lead .case-body > .block { animation: none; }
-/* (they all wait while the picture develops, then go one after another, a beat apart, so it reads as
-   one wave rather than two steps. The waits only count from the developing: once they've set off,
-   the page landing (script.js takes the classes off then) doesn't restart them.) */
-@media (prefers-reduced-motion: no-preference) {
-  .case.is-lead.is-developing .case-rest,
-  .case.is-lead.is-developing .lead-notes { transition-delay: var(--formed); }
-  .case.is-lead.is-developing .back-link { transition-delay: calc(var(--formed) + 0.06s); }
-  .case.is-lead.is-developing .case-body > :not(.lead-head, .back-link),
-  .case.is-lead.is-developing .site-footer { transition-delay: calc(var(--formed) + 0.12s); }
-}
-.case.is-lead.is-arriving:not(.is-developing) .lead-notes,
-.case.is-lead.is-arriving:not(.is-developing) .back-link,
-.case.is-lead.is-arriving:not(.is-developing) .case-body > :not(.lead-head, .back-link),
-.case.is-lead.is-arriving:not(.is-developing) .site-footer,
-.case.is-lead.is-leaving .lead-notes,
-.case.is-lead.is-leaving .back-link,
-.case.is-lead.is-leaving .case-body > :not(.lead-head, .back-link),
-.case.is-lead.is-leaving .site-footer { opacity: 0; translate: 0 14px; }
-.case.is-lead.is-leaving .lead-notes,
-.case.is-lead.is-leaving .back-link,
-.case.is-lead.is-leaving .case-body > :not(.lead-head, .back-link),
-.case.is-lead.is-leaving .site-footer { transition-duration: 0.25s; transition-delay: 0s; }
+.case.is-lead .case-body > :not(.lead-head, .back-link) { visibility: hidden; }
+.case.is-lead .lead img { transition: opacity 0.45s ease; } /* (0.45s: DEVELOP in script.js) */
+.case.is-lead.is-arriving:not(.is-developing) .lead img,
+.case.is-lead.is-undeveloping .lead img { opacity: 0; }
 .case.is-lead.is-leaving .lead img { transition: opacity 0.35s ease; }
 /* (the card under the orb goes as the ink sets off, and comes back as it returns) */
 .orb-wrap.is-docked.is-informed.is-leading .detail-card { opacity: 0; pointer-events: none; }
@@ -1424,20 +1400,17 @@ html.lead-moving::-webkit-scrollbar { display: none; }
 .orb-wrap.is-covered .orb,
 .orb-wrap.is-covered .orb-tip { visibility: hidden; }
 
-/* the home page: .case lies over the top of the page, above everything but the header. While it's
-   there the ink canvas and the panel's own parts underneath are hidden (it covers them exactly), and
-   the page has no scroll bar, so its width doesn't change when it starts to scroll. */
+/* the home page: .case lies over the top of the page, above everything but the header. While the
+   project's page is taking over, the ink canvas and the panel's own parts underneath are hidden (the
+   box covers them exactly), and the page has no scroll bar, so its width can't change under it. */
 .case { position: absolute; top: 0; left: 0; width: 100%; z-index: 55; }
 .case[hidden] { display: none; }
-/* Only the panel and the details catch clicks. The rest of .case is see-through to clicks as well as
-   to the eye, so the header above the panel (your name, the page links) and the margins around it
+/* Only the panel and the page under it catch clicks. The rest of .case is see-through to clicks as
+   well as to the eye, so the header above it (your name, the page links) and the margins around it
    still get them. (pointer-events: none on the layer, then auto again on the parts that should.) */
 .case { pointer-events: none; }
 .case .case-hero,
 .case .case-rest { pointer-events: auto; }
-/* while a project is open here your name is the way home: a click on it closes the project */
-.case-open .name-link { cursor: pointer; }
-.landing .case-hero { cursor: pointer; }
 .case-open .ink-field,
 .case-open .orb-panel,
 .case-open .orb-wrap .detail-card { visibility: hidden; }
@@ -1459,13 +1432,14 @@ html.case-open::-webkit-scrollbar { display: none; }
   overflow-x: clip;
 }
 
-/* Name sits in a banner across the top (fixed: it stays up there when an unfolded project scrolls) */
+/* Name sits in a banner across the top (fixed, like the header on a project's page). The space around
+   it is the header row's own (see "Header" below), so the row is exactly the same box here as on
+   every other page, and nothing in it moves or stretches as one page changes into the next. */
 .landing-banner {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  padding: 0.8375rem 1.5rem 0; /* half the old 1.675rem: the header sits close to the top */
   text-align: left;
 }
 
@@ -1475,7 +1449,8 @@ html.case-open::-webkit-scrollbar { display: none; }
   text-transform: lowercase;
   font-weight: 700;
   letter-spacing: -0.015em;
-  animation: rise 1s var(--ease) both;
+  /* (no rise as the page opens: your name stays put from page to page, so arriving here it's already
+     where the last page had it) */
 }
 
 .orb-slot { display: block; width: 56px; height: 56px; flex: none; }
@@ -1590,9 +1565,11 @@ html.case-open::-webkit-scrollbar { display: none; }
 
 /* ---------- Header: your name on the left, the pages on the right ---------- */
 .name-row { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; }
-/* inner pages: the same full-width header as the home page (it sits above the text column) */
-.name-row.on-page { padding: 0.8375rem 1.5rem 0; } /* (padding, not margin: it stays with the header when
-                                                       it sticks to the top, see "The header stays put") */
+/* the same full-width row on every page, the home page included (on the others it sits above the text
+   column). Padding, not margin: it stays with the header when it sticks to the top (see "The header
+   stays put"), and the page change between two pages treats the row as one thing (view-transition-name,
+   in "Between pages"), so it has to be the same size everywhere. */
+.name-row { padding: 0.8375rem 1.5rem 0; }
 .name-row.on-page .masthead { margin-top: 0; font-size: 1.0125rem; letter-spacing: -0.015em; }
 
 /* ---------- The header stays put: it's always there at the top as you scroll ----------
@@ -1637,6 +1614,11 @@ html.case-open::-webkit-scrollbar { display: none; }
    (.name-link, not a link at all), so the ink-blob cursor doesn't swell over it the way it does
    over links (and where there's no blob cursor, it's the normal arrow, not a pointing hand). */
 .name-link { display: inline-block; color: inherit; text-decoration: none; cursor: default; }
+/* Both are boxes exactly the drawing's height (not a line of text, which is taller and sits the drawing
+   on its baseline), so the header row is the same height on every page, and your name in the same
+   place, even on a phone, where there are no page links beside it to set the row's height. */
+.landing-name { display: flex; }
+.landing-name .name-link { display: inline-flex; align-items: center; }
 
 /* ---------- Your handwriting ----------
    Your name in your own hand (handwriting/name.svg, traced from a photo by
@@ -1929,6 +1911,17 @@ html.case-open::-webkit-scrollbar { display: none; }
 .name-row { view-transition-name: header; }
 ::view-transition-old(root) { animation: vt-out 0.28s cubic-bezier(0.4, 0, 1, 1) both; }
 ::view-transition-new(root) { animation: vt-in 0.5s cubic-bezier(0, 0, 0.2, 1) 0.05s both; }
+/* From the home page's preview to the project's own page, the panel (or the lead picture) doesn't
+   fade with the rest: it's held still. Both pages give it the same view-transition-name (the home
+   page only just before it goes: see HANDING OFF in script.js), and the browser treats the two as one
+   thing that stays where it is. Going between a project's page and any other page, there's only one
+   of it, so it fades like the rest (the :only-child rules: no partner on the other page). */
+.case-page .case-hero { view-transition-name: case-hero; }
+.lead-page .lead[data-lead] { view-transition-name: case-lead; }
+::view-transition-old(case-hero):only-child,
+::view-transition-old(case-lead):only-child { animation: vt-out 0.28s cubic-bezier(0.4, 0, 1, 1) both; }
+::view-transition-new(case-hero):only-child,
+::view-transition-new(case-lead):only-child { animation: vt-in 0.5s cubic-bezier(0, 0, 0.2, 1) 0.05s both; }
 @keyframes vt-out { to { opacity: 0; } }
 @keyframes vt-in { from { opacity: 0; } }
 

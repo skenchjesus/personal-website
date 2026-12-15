@@ -52,15 +52,32 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 //             (leave as undefined to show each visitor's own clock instead)
 const NOW = { doing: "", city: "Honolulu, Hawaii", timeZone: "Pacific/Honolulu" };
 
+// ---------- The footer of a project opened on the home page ----------
+// On the home page a project opens over the page itself (see THE CASE further down), with the rest of
+// its page fetched from the project's file. That's only the page's main part (its .case-body), so the
+// project would end without the footer its own page has. It gets this one: the same footer, made here,
+// before the year, the clock and the light/dark dot are set up just below, so they're set up in it
+// too, like in every page's footer. (THE CASE puts it at the foot of the project.)
+const caseFooter = document.body.classList.contains("landing") ? document.createElement("footer") : null;
+if (caseFooter) {
+  caseFooter.className = "site-footer";
+  caseFooter.innerHTML = '<p class="now" data-now></p><span class="sign" aria-hidden="true"></span>' +
+    '&copy; <span data-year></span> Michael Ottiger';
+}
+// every element that matches, that footer's included (it isn't in the page yet, so querySelectorAll
+// on the page alone wouldn't find what's in it)
+const withCaseFooter = (sel) =>
+  [...document.querySelectorAll(sel), ...(caseFooter ? caseFooter.querySelectorAll(sel) : [])];
+
 // ---------- Footer year ----------
-document.querySelectorAll("[data-year]").forEach((el) => {
+withCaseFooter("[data-year]").forEach((el) => {
   el.textContent = new Date().getFullYear();
 });
 
 // ---------- "Now" line: what you're doing + your local time ----------
 // The words go in a span of their own, so rewriting them every second leaves the light/dark dot
 // after them alone (see "Light / dark mode").
-const nowEls = [...document.querySelectorAll("[data-now]")].map((el) => {
+const nowEls = withCaseFooter("[data-now]").map((el) => {
   const words = document.createElement("span");
   el.prepend(words);
   return words;
@@ -110,13 +127,13 @@ function readInkColor() {
 //   of its own in the other corner: a copy of the clock's line with no words in it. Because it's the
 //   same kind of line as the sign-off under the clock (same font size, same height, same distance
 //   from the bottom), the dot lands on exactly the same baseline as the ©, with no measuring.
-// - on the other pages the clock is down in the footer in the bottom-right, and the dot leads it.
+// - everywhere else the clock is down in the footer, and the dot leads it.
 // Pointed at, the dot says what a click will do, just to its right: "let there be light" (in dark
 // mode) or "let there be darkness" (in light mode); applyTheme below picks the words. On the other
 // pages that's where the time is, so the two share one spot (a .now-swap: both in the same place,
 // see style.css) and the time steps aside while the dot speaks.
 const themeSays = [];
-const themeDots = [...document.querySelectorAll("[data-now]")].map((el, i) => {
+const themeDots = withCaseFooter("[data-now]").map((el, i) => {
   const dot = document.createElement("button");
   dot.type = "button";
   dot.className = "theme-dot";
@@ -127,7 +144,7 @@ const themeDots = [...document.querySelectorAll("[data-now]")].map((el, i) => {
   themeSays.push(say);
   const swap = document.createElement("span");
   swap.className = "now-swap";
-  if (el.closest(".landing")) {
+  if (!el.closest(".site-footer")) { // (the home page's own clock)
     const corner = document.createElement("p");
     corner.className = "now theme-corner";
     swap.append(say);
@@ -2354,10 +2371,14 @@ function openPanel() {
   fitMedia();
   slideCard(before);
   wake();
-  // once it has settled, it becomes the top of the project's page (see UNFOLDING below)
+  // once it has settled, "view project" can take you to the project's page (see HANDING OFF below)
   if (caseEl) {
-    clearTimeout(unf.openTimer);
-    unf.openTimer = setTimeout(unfold, reduceMotion ? 60 : UNFOLD_AFTER);
+    clearTimeout(hand.timer);
+    hand.settled = false;
+    hand.timer = setTimeout(() => {
+      hand.settled = true;
+      if (hand.pending) handOff(hand.down); // (tapped while it was still opening)
+    }, reduceMotion ? 60 : HANDOFF_AFTER);
   }
 }
 // the media fills the panel down to just above the details along its bottom edge (which are taller
@@ -2370,8 +2391,8 @@ addEventListener("resize", fitMedia);
 
 function collapse(skipSlide) {
   if (!ex.on) return;
-  clearTimeout(unf.openTimer);
-  unf.down = false;
+  clearTimeout(hand.timer);
+  hand.settled = hand.pending = hand.down = false;
   if (ex.gather) {
     // tapped again while the orbs were still gathering: the panel never started, so they just go back out
     ex.on = ex.gather = false;
@@ -2382,11 +2403,6 @@ function collapse(skipSlide) {
     return;
   }
   if (lead.on) { leaveLead(skipSlide); return; } // (it opened on its lead picture: see LEADING)
-  if (unf.on) {
-    // scrolled down into the project: back up to the top first (this runs again once it's there)
-    if (!skipSlide && scrollY > 1 && !unf.folding) { foldCase(); return; }
-    closeCase(); // the shader's rectangle takes over again, exactly in place
-  }
   const before = dCard.getBoundingClientRect();
   ex.on = false;
   panelMedia.inert = true;
@@ -2414,31 +2430,31 @@ dCard.addEventListener("click", (e) => {
 });
 
 // =====================================================================
-// UNFOLDING: the panel is the top of the project's page. Once it has finished opening, an ordinary
-// box (.case-hero in style.css) takes the shader rectangle's exact place, so the swap can't be seen,
-// and the rest of the project's page is loaded in underneath it. Then you just keep scrolling: the
-// panel moves up like the top of a page and the project's details follow. "view project" scrolls you
-// down to them. As you go in, the address bar changes to the project's own page, so the link can be
-// shared (and a reload opens that page, which starts with the same panel). Back, Escape or a tap on
-// the panel bring you out again.
+// HANDING OFF: the home page only ever shows a project's preview: its panel, swollen out of the orb
+// (or, for a page that opens on its lead picture, the ink growing into that picture: see LEADING).
+// The project itself is always its own page. "view project", or scrolling on down past the open
+// panel, goes there: a real change of page, so the address bar, Back, a reload and a shared link
+// all mean the same thing, and the page you land on is the same page the Projects list opens.
+// The project's page starts with the same panel in the same place, so the change can't be seen.
+// Just before it, an ordinary box (.case-hero in style.css) takes the shader rectangle's exact place,
+// with the same picture (moved across) and a copy of the card, and that box and the project page's
+// own panel share one view-transition-name, "case-hero". The browser's page transition (see "Between
+// pages" in style.css) holds that one thing still while everything around it changes over. A lead
+// picture is held still the same way ("case-lead").
+// Back from the project brings this page back exactly as it was left (browsers keep a page you've
+// just left for a while: the "back/forward cache"), panel and all, and then it folds away: the panel
+// back into the orb, or the picture back into the ink and the ink into the orb.
 // =====================================================================
-const UNFOLD_AFTER = 1000; // ms after the panel starts opening: by then it, its card and its picture have all settled
-const unf = {
-  on: false,      // the box has taken over from the shader's rectangle
-  i: -1,          // ...for this project
-  openTimer: 0,
-  foldTimer: 0,
-  down: false,    // scroll down to the details as soon as they're in ("view project" was tapped early)
-  failed: false,  // the details couldn't be loaded (then "view project" just opens the project's page)
-  pushed: false,  // the address bar shows the project's page (we added that step to the history)
-  skipPop: false, // (we're stepping the history back ourselves)
-  folding: false, // on the way back up to the top, to fold the panel away
-  release: false, // ...and to let the project go altogether once it's there (a click away from it)
-  lastY: 0,      // where the page was scrolled to last time
-  w: 0,           // the window width the box was sized for
-  title: "",      // the project page's title, for the browser tab while you're in it
+const HANDOFF_AFTER = 1000; // ms after the panel starts opening: by then it, its card and its picture have all settled
+const ARRIVE = "arrive";    // (sessionStorage: tells the project's page whether to carry on down to its details)
+const hand = {
+  boxed: false,    // the box (or the lead picture) has taken over: the page is changing
+  settled: false,  // the panel has finished opening
+  pending: false,  // go as soon as it has ("view project" was tapped while it was still opening)
+  down: false,     // ...and carry on down to the project's details when you get there
+  timer: 0,
+  returning: false, // brought back by Back: fold away once the page transition is over
 };
-const homeTitle = document.title;
 let caseEl = null, caseHero = null, caseRest = null, caseBody = null;
 if (inline && canExpand) {
   caseEl = document.createElement("div");
@@ -2450,12 +2466,13 @@ if (inline && canExpand) {
   caseRest = caseEl.querySelector(".case-rest");
   caseBody = caseEl.querySelector(".case-body");
   document.body.appendChild(caseEl);
-  history.scrollRestoration = "manual"; // (going back and forward, we put the page where it belongs)
 }
 const smoothly = reduceMotion ? "instant" : "smooth";
 
-// The rest of a project's page (its .case-body), fetched the first time it's needed. (Opened from a
-// file rather than a web server, the browser won't fetch it: then "view project" opens the page.)
+// What a project's page has in it, fetched the first time it's needed: whether it opens on a lead
+// picture (and where that picture lands: LEADING lays the page out, see-through, to measure it), and
+// what its panel shows. (Opened from a file rather than a web server, the browser won't fetch it:
+// then the panel just opens as usual, and "view project" goes to the page.)
 // cache: "no-cache" doesn't mean it's never kept: the browser still keeps its copy, but asks the
 // server first whether the page has changed since (a tiny "not modified" answer if it hasn't). Without
 // it, a browser that had the page from an earlier visit could show that old copy here.
@@ -2490,122 +2507,81 @@ function moveInto(parent, el) {
 // the shader's rectangle: the screen's height less the space above and below it
 const heroHeight = () => Math.max(0, H - panelGeom.top - panelGeom.bottom);
 
-function unfold() {
-  clearTimeout(unf.openTimer);
-  if (unf.on || !caseEl || !ex.on || docked < 0) return;
-  const i = docked;
-  const p = PROJECTS[i];
-  Object.assign(unf, { on: true, i, failed: false, folding: false, lastY: scrollY, w: innerWidth,
-    title: p.name + " — Michael Ottiger" });
-  // an exact copy of the panel: the same size, the same picture (moved across), a copy of the card
-  caseHero.style.height = heroHeight() + "px";
-  caseHero.setAttribute("aria-label", p.name);
-  const card = dCard.cloneNode(true);
-  card.classList.remove("flip");
-  card.removeAttribute("aria-live");
-  const link = card.querySelector(".d-link");
-  link.addEventListener("click", (e) => { if (plainClick(e) && goDown()) e.preventDefault(); });
-  caseHero.replaceChildren();
-  moveInto(caseHero, panelMedia);
-  caseHero.appendChild(card);
-  caseBody.replaceChildren();
-  // (both in the same moment, so the box appears exactly as the canvas under it is hidden)
-  caseEl.hidden = false;
-  root.classList.add("case-open");
-  if (document.activeElement === orb) link.focus({ preventScroll: true });
-  // ...and the rest of the page goes in underneath
-  loadCase(p.href).then((c) => {
-    if (!unf.on || unf.i !== i) return;
-    if (!c) {
-      unf.failed = true;
-      if (unf.down) location.href = p.href;
-      return;
-    }
-    unf.title = c.title || unf.title;
-    caseBody.replaceChildren(...[...c.body.children].map((n) => document.importNode(n, true)));
-    wirePhotos(caseBody);
-    if (unf.down) { unf.down = false; goDown(); }
-  });
-}
-
-// close it up again: the shader's rectangle takes over (again exactly in place) and the box goes
-function closeCase() {
-  if (!unf.on) return;
-  leaveCase();
-  clearTimeout(unf.foldTimer);
-  const hadFocus = caseEl.contains(document.activeElement);
-  Object.assign(unf, { on: false, folding: false, release: false, down: false });
-  moveInto(panel, panelMedia);
-  caseHero.replaceChildren();
-  caseBody.replaceChildren();
-  caseEl.hidden = true;
-  root.classList.remove("case-open");
-  if (hadFocus) orb.focus({ preventScroll: true });
-  lastStep = performance.now(); // (the ink was paused while the box was up: carry on from here, not with a jump)
-  wake();
-}
-
 // a click with no keys held: the others (open in a new tab, and so on) are left to the browser
 const plainClick = (e) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button);
 
-// down to the project's details. False if they can't be shown here (then "view project" just opens
-// the project's own page)
-function goDown() {
-  if (!caseEl || docked < 0) return false;
-  if (!unf.on) {
-    unf.down = true; // the panel opens first, and scrolls down once it has unfolded
-    if (!ex.on) expand();
-    return true;
+// Go to the docked project's page. down: and on to its details once there.
+function go(down) {
+  if (!caseEl || docked < 0 || hand.boxed) return;
+  const c = caseData[PROJECTS[docked].href];
+  // a page that opens on its lead picture goes by itself, once the picture has developed (see LEADING)
+  if (lead.on || (c && c.lead)) { if (!ex.on) expand(); return; }
+  if (ex.on && !ex.gather && hand.settled) { handOff(down); return; }
+  hand.pending = true; // (it goes once the panel has settled: see openPanel)
+  hand.down = hand.down || !!down;
+  if (!ex.on) expand();
+}
+
+// the page changes here
+function handOff(down) {
+  if (hand.boxed || docked < 0) return;
+  const p = PROJECTS[docked];
+  clearTimeout(hand.timer);
+  hand.pending = false;
+  try { sessionStorage.setItem(ARRIVE, JSON.stringify({ href: p.href, down: !!down, t: Date.now() })); } catch (e) {}
+  if (lead.on) {
+    if (lead.el) lead.el.style.viewTransitionName = "case-lead";
+  } else {
+    // an exact copy of the panel: the same size, the same picture (moved across), a copy of the card
+    caseHero.style.height = heroHeight() + "px";
+    caseHero.setAttribute("aria-label", p.name);
+    const card = dCard.cloneNode(true);
+    card.classList.remove("flip");
+    card.removeAttribute("aria-live");
+    card.removeAttribute("id");
+    caseHero.replaceChildren();
+    moveInto(caseHero, panelMedia);
+    caseHero.appendChild(card);
+    caseHero.style.viewTransitionName = "case-hero";
+    caseEl.hidden = false;
   }
-  if (unf.failed) return false;
-  if (!caseBody.children.length) { unf.down = true; return true; } // (still loading: it goes once they're in)
-  scrollTo({ top: caseRest.offsetTop, behavior: smoothly });
-  enterCase();
-  return true;
+  hand.boxed = true;
+  // (in the same moment as the box appears, the canvas under it is hidden: see style.css)
+  root.classList.add("case-open");
+  location.href = p.href;
 }
 
-// the address bar: the project's own page while you're in it, the home page again when you leave
-// (both of them: the header's row of links, and the phone's dropdown)
-const projectsLinks = document.querySelectorAll('.name-menu a[href="projects.html"], .menu-drop a[href="projects.html"]');
-function showCase(on) {
-  // (the tab's title, and "projects" lit in the menu, as they are on the project's own page)
-  document.title = on ? unf.title : homeTitle;
-  projectsLinks.forEach((a) => {
-    if (on) a.setAttribute("aria-current", "page");
-    else a.removeAttribute("aria-current");
+// Back again: the shader takes over from the box (exactly in place), and the project folds away
+function foldBack() {
+  hand.returning = false;
+  if (!hand.boxed) return;
+  hand.boxed = false;
+  root.classList.remove("case-open");
+  if (lead.on) {
+    if (lead.el) lead.el.style.viewTransitionName = "";
+  } else {
+    moveInto(panel, panelMedia);
+    caseHero.replaceChildren();
+    caseHero.style.viewTransitionName = "";
+    caseEl.hidden = true;
+  }
+  lastStep = performance.now(); // (the ink was paused while the box was up: carry on from here, not with a jump)
+  wake();
+  collapse();
+}
+if (caseEl) {
+  addEventListener("pageshow", (e) => {
+    if (!e.persisted || !hand.boxed) return;
+    hand.returning = true;
+    // (browsers with page transitions fold it once the transition is over, so the panel the project's
+    // page came back with is held still until then: pagereveal, below. The rest fold it now.)
+    if (!("onpagereveal" in window)) foldBack();
   });
-}
-function enterCase() {
-  if (!unf.on || unf.pushed) return;
-  unf.pushed = true;
-  history.pushState({ unfolded: PROJECTS[unf.i].href }, "", PROJECTS[unf.i].href);
-  showCase(true);
-}
-function leaveCase() {
-  if (!unf.pushed) return;
-  unf.pushed = false;
-  unf.skipPop = true;
-  history.back(); // (back to the home page's own step, rather than adding another)
-  showCase(false);
-}
-
-// back up to the preview at the top
-function toPreview() {
-  leaveCase();
-  scrollTo({ top: 0, behavior: smoothly });
-}
-// fold it away from further down the page: up to the top, then fold (endFold() runs from the scroll
-// listener below once it's there). release: then let the project go too, back to the plain orb.
-function foldCase(release) {
-  unf.folding = true;
-  unf.release = !!release;
-  toPreview();
-  clearTimeout(unf.foldTimer);
-  unf.foldTimer = setTimeout(() => { if (unf.folding) endFold(); }, 1500); // (if the scroll gets interrupted)
-}
-function endFold() {
-  if (unf.release) undock(false);
-  else collapse();
+  addEventListener("pagereveal", (e) => {
+    if (!hand.returning) return;
+    if (e.viewTransition) e.viewTransition.finished.then(foldBack, foldBack);
+    else foldBack();
+  });
 }
 
 // =====================================================================
@@ -2614,10 +2590,10 @@ function endFold() {
 // everything in it waiting, so the picture's place can be measured. The ink grows out of the orb
 // into exactly that place, turned the way the picture is (the frame loop follows it there, every
 // frame, so it lands right even if the page moves). Once it's there the picture develops on it, like
-// a Polaroid, and covers it exactly, so the ink can be hidden without a jump; then the rest of the
-// page comes in around the picture. You're in the project now: the address bar says so.
-// Leaving goes the same way backwards: up to the top, the page fades, the picture fades back into the
-// ink, and the ink folds back into the orb (and the carousel comes back out).
+// a Polaroid, and covers it exactly; then the project's own page takes over around the picture
+// (HANDING OFF).
+// Coming back goes the same way backwards: the picture fades back into the ink, and the ink folds
+// back into the orb (and the carousel comes back out).
 // =====================================================================
 const lead = {
   on: false,         // a lead page is up (or on its way, or going)
@@ -2627,11 +2603,11 @@ const lead = {
   turn: 0,           // how far it's turned (radians)
   corner: 0,         // its corners' radius (px)
   developing: false, // the ink has got there, and the picture is coming up on it
-  landed: false,     // the page is up, and the ink is hidden under the picture
+  landed: false,     // the picture is up, and its page has taken over
   leaving: false,
   timer: 0,
 };
-const DEVELOP = 450; // ms for the picture to come up on the ink (the same in style.css: .lead img. The rest of the page doesn't wait for all of it: see --formed there)
+const DEVELOP = 450; // ms for the picture to come up on the ink (the same in style.css: .lead img)
 
 function openLead() {
   const i = docked, p = PROJECTS[i], c = caseData[p.href];
@@ -2641,9 +2617,6 @@ function openLead() {
   caseEl.classList.add("is-lead", "is-arriving");
   caseHero.replaceChildren();
   caseBody.replaceChildren(...[...c.body.children].map((n) => document.importNode(n, true)));
-  // (its "all projects" link folds it back into the orb here, where all the projects are)
-  const back = caseBody.querySelector(".back-link");
-  if (back) back.addEventListener("click", (e) => { if (plainClick(e)) { e.preventDefault(); collapse(); } });
   root.classList.add("lead-moving"); // (no scroll bar while the see-through page is up: see style.css)
   caseEl.hidden = false;
   wirePhotos(caseBody);
@@ -2653,7 +2626,6 @@ function openLead() {
   lead.turn = ((parseFloat(cs.rotate) || 0) * Math.PI) / 180;
   lead.corner = parseFloat(getComputedStyle(lead.el.querySelector("img") || lead.el).borderTopLeftRadius) || 0;
   measureLead();
-  unf.title = c.title || p.name + " — Michael Ottiger";
   wrap.classList.add("is-leading"); // (the card under the orb goes)
   syncHint();
   wake();
@@ -2679,45 +2651,24 @@ function developLead() {
     lead.timer = setTimeout(landLead, reduceMotion ? 0 : DEVELOP);
   });
 }
-// the picture covers the ink: hide the ink, bring the page in, and you're in the project
+// the picture covers the ink: its page takes over
 function landLead() {
   if (!lead.on || lead.leaving || lead.landed) return;
   lead.landed = true;
-  Object.assign(unf, { on: true, i: lead.i, failed: false, folding: false, release: false, down: false, lastY: scrollY, w: innerWidth });
-  root.classList.add("case-open");
-  root.classList.remove("lead-moving");
-  caseEl.classList.remove("is-arriving", "is-developing");
-  if (document.activeElement === orb || document.activeElement === dLink) {
-    const back = caseBody.querySelector(".back-link");
-    if (back) back.focus({ preventScroll: true });
-  }
-  enterCase();
+  handOff(false);
 }
-// back out (collapse() calls this): up to the top first, if it's scrolled, then the page goes, the
-// picture fades into the ink, and the ink folds home. skipSlide: the project is being let go
-// altogether (undock), so the carousel doesn't come back out afterwards.
+// back out (collapse() calls this): the picture fades into the ink, and the ink folds home.
+// skipSlide: the project is being let go altogether (undock), so the carousel doesn't come back out
+// afterwards.
 function leaveLead(skipSlide) {
-  if (unf.on && !skipSlide && scrollY > 1 && !unf.folding) { foldCase(); return; }
   if (lead.leaving) return;
   lead.leaving = true;
-  const landed = lead.landed, developed = landed || caseEl.classList.contains("is-developing");
+  const developed = lead.landed || caseEl.classList.contains("is-developing");
+  lead.landed = false;
   clearTimeout(lead.timer);
-  if (unf.on) {
-    leaveCase();
-    clearTimeout(unf.foldTimer);
-    const hadFocus = caseEl.contains(document.activeElement);
-    Object.assign(unf, { on: false, folding: false, release: false, down: false });
-    root.classList.remove("case-open");
-    if (hadFocus) orb.focus({ preventScroll: true });
-    lastStep = performance.now(); // (the ink was paused while the page was up: carry on from here)
-  }
   root.classList.add("lead-moving");
-  caseEl.classList.add("is-leaving");
-  const fadeMs = reduceMotion ? 0 : 220, undevelopMs = reduceMotion || !developed ? 0 : 380;
-  lead.timer = setTimeout(() => {
-    caseEl.classList.add("is-undeveloping");
-    lead.timer = setTimeout(() => foldLead(skipSlide), undevelopMs);
-  }, landed ? fadeMs : 0);
+  caseEl.classList.add("is-leaving", "is-undeveloping");
+  lead.timer = setTimeout(() => foldLead(skipSlide), reduceMotion || !developed ? 0 : 380);
   wake();
 }
 // ...and the ink folds back into the orb (lead.on stays until it's all the way in, so the ink starts
@@ -2736,50 +2687,55 @@ function foldLead(skipSlide) {
 }
 
 if (caseEl) {
-  caseHero.addEventListener("click", (e) => {
-    if (!(e.target instanceof Element && e.target.closest("a")) && !onDisplay(e)) collapse();
-  });
-  addEventListener("scroll", () => {
-    if (!unf.on) return;
-    const y = scrollY;
-    if (unf.folding) { if (y <= 1) endFold(); }
-    // scrolling down past the panel takes you into the project
-    else if (y > unf.lastY && y > H * 0.4) enterCase();
-    unf.lastY = y;
+  // Scrolling on down past the open panel goes into the project, as if its page went on below it
+  // (a mouse wheel or trackpad, or a finger swiping up). A little has to add up first, so a stray
+  // nudge doesn't count.
+  let pull = 0;
+  const canPull = () => ex.on && !ex.gather && !lead.on && !hand.boxed;
+  addEventListener("wheel", (e) => {
+    if (!canPull() || e.deltaY <= 0) { pull = 0; return; }
+    pull += e.deltaY;
+    if (pull > 60) { pull = 0; go(true); }
   }, { passive: true });
-  // Back and Forward step in and out of the details
-  addEventListener("popstate", (e) => {
-    if (unf.skipPop) { unf.skipPop = false; return; }
-    const want = e.state && e.state.unfolded;
-    if (want && unf.on && PROJECTS[unf.i].href === want) {
-      unf.pushed = true;
-      showCase(true);
-      scrollTo({ top: caseRest.offsetTop, behavior: smoothly });
-    } else if (want) {
-      location.reload(); // (the panel has been folded away since: open the project's own page)
-    } else if (unf.on && lead.on) {
-      unf.pushed = false; // (a lead page has no panel to go back up to: Back folds it away)
-      showCase(false);
-      collapse();
-    } else if (unf.on) {
-      unf.pushed = false;
-      showCase(false);
-      scrollTo({ top: 0, behavior: smoothly });
-    }
-  });
-  // the box keeps the rectangle's size. (Not when only the height changes further down the page: on a
-  // phone that's the browser's bars sliding away as you scroll, and the page would jump.)
-  addEventListener("resize", () => {
-    if (!unf.on || (innerWidth === unf.w && scrollY > 1)) return;
-    unf.w = innerWidth;
-    caseHero.style.height = heroHeight() + "px";
-  });
+  let touchY = null;
+  addEventListener("touchstart", (e) => { touchY = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener("touchend", (e) => {
+    const y0 = touchY;
+    touchY = null;
+    if (y0 !== null && canPull() && e.changedTouches[0].clientY - y0 < -60) go(true);
+  }, { passive: true });
 }
-// "view project" (in the card under a picked project, and along the open panel's edge) goes down
-// into the project here, rather than off to its page
+// "view project" (in the card under a picked project, and along the open panel's edge) opens the
+// project's page, after the panel has swollen open (the ink growing is the way in)
 dLink.addEventListener("click", (e) => {
-  if (plainClick(e) && goDown()) e.preventDefault();
+  if (!plainClick(e) || !caseEl || docked < 0) return; // (with no panel here, the link just goes)
+  e.preventDefault();
+  go(true);
 });
+
+// A project's page opened from the home page's "view project" (or a scroll on past its panel): once
+// the panel has come across, the page carries on down to the details, as if you'd kept scrolling.
+// (Opened any other way, it starts at the top, on the panel.)
+if (!inline) {
+  let arrive = null;
+  try { arrive = JSON.parse(sessionStorage.getItem(ARRIVE) || "null"); sessionStorage.removeItem(ARRIVE); } catch (e) {}
+  const more = document.getElementById("more");
+  const here = location.pathname.split("/").pop();
+  if (arrive && arrive.down && more && arrive.href === here && Date.now() - arrive.t < 10000) {
+    let went = false;
+    const goDown = () => {
+      if (went) return;
+      went = true;
+      if (scrollY > 1) return; // (not if you've already scrolled yourself)
+      more.scrollIntoView({ behavior: smoothly });
+    };
+    addEventListener("pagereveal", (e) => {
+      if (e.viewTransition) e.viewTransition.finished.then(goDown, goDown);
+      else goDown();
+    }, { once: true });
+    setTimeout(goDown, 800); // (in case the page was already showing by the time this ran)
+  }
+}
 
 // A project's own page starts with the same panel (written into its HTML). Its picture fills the
 // panel down to just above the card, as on the home page. (The card is taller when it stacks up on a
@@ -3121,8 +3077,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   const t = reduceMotion ? 0 : (now / 1000) * INK.speed; // seconds; frozen if motion is reduced
 
-  // a project unfolded on the home page covers the ink (which is hidden): nothing to draw
-  if (unf.on) return;
+  // a project's page is taking over (its panel covers the ink, which is hidden): nothing to draw
+  if (hand.boxed) return;
 
   // When nothing is moving, draw at ~30fps instead of 60 (the drift is slow)
   if (!busy && now - lastDraw < 32) return;
@@ -3917,12 +3873,7 @@ orb.addEventListener("keydown", (e) => {
 // (Escape steps back one level at a time: panel -> docked orb -> everything closed)
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || lbox) return; // (a post or photo is open: Escape closes just that)
-  if (ex.on) {
-    // down in a project's details: back up to its panel first (a lead page has no panel: it goes)
-    if (!lead.on && unf.on && scrollY > 1 && !unf.folding) toPreview();
-    else collapse();
-    return;
-  }
+  if (ex.on) { collapse(); return; }
   if (isOpen() || docked >= 0) {
     undock(false);
     setOpen(false);
@@ -3932,21 +3883,10 @@ document.addEventListener("keydown", (e) => {
 // Click anywhere else closes the menu
 document.addEventListener("pointerdown", (e) => {
   if (wrap.contains(e.target)) return;
-  // (an unfolded project has its own, just below; and not while looking at one of its photos)
-  if (unf.on || (e.target instanceof Element && e.target.closest(".lightbox"))) return;
+  // (not while a project's page is taking over, or while looking at one of its photos)
+  if (hand.boxed || (e.target instanceof Element && e.target.closest(".lightbox"))) return;
   if (isOpen()) setOpen(false);
   if (docked >= 0 && !carOn) undock(false); // clicking away lets a docked project go (and folds its panel)
-});
-// ...and while a project is unfolded: a click beside the panel, or on your name, lets it go too. The
-// page scrolls then, so this waits for a whole click rather than the press: a finger that lands in the
-// margin to scroll the page never makes a click, so it doesn't close anything. Clicks on the panel and
-// the details are theirs (a tap on the panel folds it back), and links just go where they go.
-document.addEventListener("click", (e) => {
-  if (!unf.on || !(e.target instanceof Element)) return;
-  if (wrap.contains(e.target) || e.target.closest(".case-hero, .case-rest, .lightbox, a, button")) return;
-  if (unf.folding) unf.release = true;   // (already on the way up: let it go when it gets there)
-  else if (scrollY > 1) foldCase(true);  // further down the page: back up to the top first
-  else { setOpen(false); undock(false); }
 });
 
 // ----- SWIPES (the carousel) -----
@@ -4481,11 +4421,9 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
   };
 
   // put it at x, y, and swell it if what's under it can be clicked
-  // (and over your name while that's the way home: a project open on the home page)
   const place = (target) => {
     blob.style.transform = `translate(${x}px, ${y}px)`;
-    const over = target instanceof Element &&
-      (target.closest(CLICKABLE) || (root.classList.contains("case-open") && target.closest(".name-link")));
+    const over = target instanceof Element && target.closest(CLICKABLE);
     blob.classList.toggle("over-link", !!over);
     showTitle(target);
     root.classList.add("has-blob"); // (now the arrow can go)

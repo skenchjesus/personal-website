@@ -7,15 +7,15 @@
 <link rel="icon" href="favicon.ico?v=6" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=6">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=5">
-<link rel="stylesheet" href="style.css?v=20261452">
+<link rel="stylesheet" href="style.css?v=20261458">
 <script>try{localStorage.removeItem("theme");var t=sessionStorage.getItem("theme")}catch(e){}if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 </head>
 <!-- A project's own page (its card on projects.html and its orb both link here).
      It opens on its lead picture (the element with data-lead): on the home page the ink grows out
-     of the orb into exactly that picture's place, and the page comes in around it. Any picture can
+     of the orb into exactly that picture's place, then this page takes over around it. Any picture can
      be the lead: give it data-lead, and --tilt to turn it a little, the way a photo taped into a
      notebook sits (the ink turns to match). Keep its name, line and summary the same as this
-     project's entry in PROJECTS in script.js. The home page loads in everything in .case-body.
+     project's entry in PROJECTS in script.js. (The home page reads .case-body to find the picture's place.)
      Set a box's shape with --r (width / height: 3/2 wide, 4/5 tall, 1 square).
      data-section keeps "projects" lit in the header. -->
 <body class="case-page lead-page" data-section="projects.html">
@@ -384,6 +384,6 @@
 
   <footer class="site-footer"><p class="now" data-now></p><span class="sign" aria-hidden="true"></span>&copy; <span data-year></span> Michael Ottiger</footer>
 </div>
-<script src="script.js?v=20261452"></script>
+<script src="script.js?v=20261458"></script>
 </body>
 </html>
