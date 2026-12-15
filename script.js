@@ -1324,7 +1324,8 @@ if (inline) {
 }
 
 // TELLING: the label beside the corner orb shows on its own twice. For a few seconds when you first
-// pause on the page, so you know what the dot does before you ever tap it; and whenever you're at the
+// pause on the page, so you know what the dot does before you ever tap it (where it's out, that is:
+// not on a phone, where it waits to come out, see STOWING); and whenever you're at the
 // end of the page, where the next step is what you'd be looking for (on a page too short to scroll,
 // that's always). It keeps quiet while you scroll (the orb tucks itself into a small drop then too,
 // or goes away altogether where it would sit on the words: see STOWING)
@@ -1341,8 +1342,12 @@ if (!inline) {
   const tell = () => {
     if (!introduced && !covered()) {
       introduced = true;
-      shownAt = performance.now();
-      setTimeout(tell, ARRIVAL + 50); // (to put it away again when its time is up)
+      // (unless it's put away when the page opens, on a phone: it doesn't introduce what you can't see.
+      //  There you meet its label at the end of the page instead. See STOWING.)
+      if (!stow.on) {
+        shownAt = performance.now();
+        setTimeout(tell, ARRIVAL + 50); // (to put it away again when its time is up)
+      }
     }
     wrap.classList.toggle("is-telling", performance.now() - shownAt < ARRIVAL || atEnd());
   };
@@ -1357,11 +1362,12 @@ if (!inline) {
 }
 
 // STOWING: where the corner orb sits over the words (on a phone there's no margin for it, so it always
-// does; on a laptop it's out in the empty margin and this never happens), it goes away while you
-// scroll down to read, and comes back when you scroll up, when you reach the end of the page (where
-// the next step it offers is what you'd be looking for), or back at the top. The header does the same
-// on a phone (see headerOnScroll), so reading, the page has the screen to itself, and the moment you
-// go back up both are there. Stowed, it melts away like it does under a project's panel (the frame
+// does; on a laptop it's out in the empty margin and this never happens), it starts out put away when
+// the page opens, and goes away again while you scroll down to read. It comes out when you scroll up,
+// and at the end of the page (where the next step it offers is what you'd be looking for, and the
+// footer has made room for it; on a page that fits on the screen, that's straight away). The header
+// does much the same on a phone (see headerOnScroll), so reading, the page has the screen to itself,
+// and the moment you go back up both are there. Stowed, it melts away like it does under a project's panel (the frame
 // loop shrinks it to nothing) and can't be tapped (style.css: .is-stowed).
 const stow = { on: false };
 if (!inline) {
@@ -1381,14 +1387,23 @@ if (!inline) {
     stow.on = on;
     wrap.classList.toggle("is-stowed", on);
   };
+  // The page opening. Until you first scroll, the page can still grow (pictures and fonts coming in,
+  // the posts being dealt out), so it checks again whenever the page changes size.
+  let scrolled = false;
+  const opening = () => { if (!scrolled) set(overWords() && !atEnd()); };
+  opening();
+  if ("ResizeObserver" in window) new ResizeObserver(opening).observe(document.body);
+  addEventListener("load", opening);
   let lastY = scrollY;
   addEventListener("scroll", () => {
+    scrolled = true;
     const y = scrollY, dy = y - lastY;
-    if (y < 60 || atEnd() || !overWords() || isOpen() || wrap.classList.contains("is-dragging")) {
+    if (atEnd() || !overWords() || isOpen() || wrap.classList.contains("is-dragging")) {
       set(false);
       lastY = y;
       return;
     }
+    if (y <= 0) { lastY = 0; return; } // (an iPhone's bounce, pulled down past the top, isn't a scroll up)
     if (Math.abs(dy) < 8) return; // (ignore tiny wobbles: they add up until they count)
     set(dy > 0);
     lastY = y;
@@ -1608,7 +1623,7 @@ const isOpen = () => wrap.classList.contains("is-open");
 const cellAnim = PROJECTS.map(() => ({ p: 0, from: 0, to: 0, start: 0, dur: 1, opening: false }));
 const hoverScale = PROJECTS.map(() => 1);
 const nlean = PROJECTS.map(() => ({ x: 0, y: 0 })); // how far each orb reaches toward a close neighbour
-let blobScale = 1;
+let blobScale = stow.on ? 0 : 1; // (put away from the start, it doesn't shrink away as the page opens: see STOWING)
 let dripVis = 0; // how strongly the projects are "dripping" into the main orb (0..1), see the frame loop
 let gulp = 0;    // the main orb swells a touch as it swallows a drip
 // One drip at a time, at random moments: after each one, the next comes 10 to 30 seconds later.
