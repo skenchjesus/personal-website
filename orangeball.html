@@ -4,10 +4,26 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Orangeball — Michael Ottiger</title>
+<!-- Sharing: what a link to this page shows when it's pasted into iMessage, Slack, LinkedIn, X and the
+     like (and the description is what a search engine shows). None of it appears on the page itself.
+     The picture is 1200 x 630, in share/. SITE-ADDRESS: once the site is published, replace it with its
+     address on every page (e.g. https://skenchjesus.github.io/personal-website): apps need the
+     picture's full address, not just its path. -->
+<meta name="description" content="NBA statistical analysis, presented through editorial design.">
+<meta property="og:site_name" content="Michael Ottiger">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Orangeball — Michael Ottiger">
+<meta property="og:description" content="NBA statistical analysis, presented through editorial design.">
+<meta property="og:url" content="https://SITE-ADDRESS/orangeball.html">
+<meta property="og:image" content="https://SITE-ADDRESS/share/orangeball.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Orangeball's Built to Survive post: its cover">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.ico?v=6" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=6">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=5">
-<link rel="stylesheet" href="style.css?v=20261458">
+<link rel="stylesheet" href="style.css?v=20261478">
 <script>try{localStorage.removeItem("theme");var t=sessionStorage.getItem("theme")}catch(e){}if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 </head>
 <!-- A project's own page (its card on projects.html and its orb both link here).
@@ -15,7 +31,7 @@
      of the orb into exactly that picture's place, then this page takes over around it. Any picture can
      be the lead: give it data-lead, and --tilt to turn it a little, the way a photo taped into a
      notebook sits (the ink turns to match). Keep its name, line and summary the same as this
-     project's entry in PROJECTS in script.js. (The home page reads .case-body to find the picture's place.)
+     project's entry in PROJECTS in script.js, and the summary the same as the description above. (The home page reads .case-body to find the picture's place.)
      Set a box's shape with --r (width / height: 3/2 wide, 4/5 tall, 1 square).
      data-section keeps "projects" lit in the header. -->
 <body class="case-page lead-page" data-section="projects.html">
@@ -316,8 +332,8 @@
               </template>
             </figure>
             <figure class="issue">
-              <div class="stack"><div class="photo"><img src="images/orangeball/freshmen-firepower/cover.jpg" data-full="images/orangeball/freshmen-firepower/01.jpg" alt="San Antonio&#x27;s Freshmen Firepower: cover"></div></div>
-              <figcaption>San Antonio&#x27;s Freshmen Firepower</figcaption>
+              <div class="stack"><div class="photo"><img src="images/orangeball/freshmen-firepower/cover.jpg" data-full="images/orangeball/freshmen-firepower/01.jpg" alt="San Antonio's Freshmen Firepower: cover"></div></div>
+              <figcaption>San Antonio's Freshmen Firepower</figcaption>
               <template>
                 <img src="images/orangeball/freshmen-firepower/02.jpg?v=2" alt="" loading="lazy">
                 <img src="images/orangeball/freshmen-firepower/03.jpg?v=2" alt="" loading="lazy">
@@ -384,6 +400,6 @@
 
   <footer class="site-footer"><p class="now" data-now></p><span class="sign" aria-hidden="true"></span>&copy; <span data-year></span> Michael Ottiger</footer>
 </div>
-<script src="script.js?v=20261458"></script>
+<script src="script.js?v=20261478"></script>
 </body>
 </html>

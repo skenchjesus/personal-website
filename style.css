@@ -1,5 +1,5 @@
 /* Quiet, airy, flat.
-   Small type, one narrow column, generous space, no borders.
+   Modest type, one shared frame, generous space, no borders.
    Black + white; the one color is orange, on the page links when you point at one (and the
    light/dark dot's own two, yellow and purple, when you point at it). */
 
@@ -32,10 +32,13 @@
   --font-read: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-ui: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --ease: cubic-bezier(0.2, 0.9, 0.3, 1.1);
-  /* type: small capitals come in one size and one letter spacing everywhere (captions, the clock,
-     the date lines, the facts under a project's name); 0.65rem (10.4px) is the smallest text on the
-     site. Sections' titles (.label) and the project names in their orbs are a step up: --caps-lg. */
-  --caps: 0.65rem;
+  /* type: small capitals come in one size and one letter spacing everywhere (the menu, captions, the
+     clock, the date lines, the facts under a project's name); 0.648rem (10.4px) is the smallest text
+     on the site. Sections' titles (.label) and the project names in their orbs are a step up:
+     --caps-lg. (Every text size on the site was taken down 10% together, so they keep the same
+     proportions to each other: small type, for a quieter, more minimal page. Your handwritten name
+     is drawn, not typed, and kept its size.) */
+  --caps: 0.648rem;
   --caps-lg: 0.72rem;
   --track: 0.16em;
   /* except the menu (about / projects / contact), the sections' titles (.label) and the tool pills
@@ -46,10 +49,11 @@
   --r-lg: 24px;
   /* the expanded project panel: its distance from the screen edges (script.js reads these) */
   --panel-pad: 16px;
-  --panel-top: 55px;   /* the header ends about 39px down, so this leaves the same 16px as the sides */
+  --panel-top: 55px;   /* the header ends 39px down, so this leaves the same 16px as the sides */
   /* ...and the same 16px above the home page's clock, so the panel never runs into it: the clock's line
      tops out 67px up (the sign-off 1.25rem up, a line of the small capitals for it, the 0.6rem gap and
-     a line for the clock: 20 + 18.7 + 9.6 + 18.7). A plain number, since script.js reads it. */
+     a line for the clock: 20 + 18.7 + 9.6 + 18.7). Plain numbers, since script.js reads them: if the
+     small capitals change size, these two need working out again. */
   --panel-bottom: 83px;
 }
 /* (on a phone too: the page links are in a dropdown there, so the header is the same one row) */
@@ -87,7 +91,11 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-read);
-  font-size: 14px;
+  /* the reading size: 13.5px on a phone, growing a little with the window to about 14.3px on a laptop
+     and at most 14.85px on a big screen. clamp(smallest, preferred, largest): the preferred size is
+     12.6px plus 0.135% of the window's width, held between the two ends. Hierarchy comes from weight
+     and spacing, not from big titles. */
+  font-size: clamp(13.5px, calc(12.6px + 0.135vw), 14.85px);
   font-weight: 400;
   line-height: 1.8;
   -webkit-font-smoothing: antialiased;
@@ -104,14 +112,18 @@ a { color: inherit; }
   font-family: var(--font-ui);
 }
 
-/* ---------- Column ----------
-   The rule: the column never reaches in under your name or the page links in the header. --room is
+/* ---------- The frame ----------
+   One frame for every page: 720px wide, centred, so the About page, the list of projects and a
+   project's own page all start on the same line on the left and end on the same line on the right,
+   and nothing jumps sideways as you go from one to the next. (A few things break out of it on
+   purpose: a project's panel, which fills the window, and Orangeball's table of posts.)
+   The rule: the frame never reaches in under your name or the page links in the header. --room is
    the width between them, measured by script.js (bannerClearance); until it has measured, or on a
    narrow screen where the header tucks away while you read, it's the whole page less its edges.
-   (The max-width counts the 1.5rem of padding on each side, so the text gets --room at most.) */
-:root { --room: calc(100vw - 3rem); }
+   (The max-width counts the 1.5rem of padding on each side, so the content gets --frame at most.) */
+:root { --room: calc(100vw - 3rem); --frame: min(720px, var(--room)); }
 .page {
-  max-width: min(520px, var(--room) + 3rem);
+  max-width: calc(var(--frame) + 3rem);
   margin: 0 auto;
   padding: 0 1.5rem;
 }
@@ -149,7 +161,7 @@ main { padding: 7rem 0 10rem; }
 
 h1 {
   margin: 0 0 1rem;
-  font-size: 1.35rem;
+  font-size: 1.215rem;
   font-weight: 600;
   letter-spacing: -0.015em;
   line-height: 1.3;
@@ -157,13 +169,15 @@ h1 {
 
 h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.9rem;
   font-weight: 600;
   letter-spacing: -0.005em;
   line-height: 1.4;
 }
 
-p { margin: 0 0 1.25rem; max-width: 46ch; }
+/* a paragraph stops at about 65 characters a line however wide the frame is: past that, the eye
+   loses its place going back to the start of the next line. (em, not px, so it grows with the text) */
+p { margin: 0 0 1.25rem; max-width: 34em; }
 .muted { color: var(--muted); }
 
 /* A section's title ("Overview", "The archive", "Now"...): spaced capitals like the small grey
@@ -253,8 +267,10 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   text-transform: uppercase;
   color: var(--muted);
 }
-.pi-name { font-size: 1rem; font-weight: 600; letter-spacing: -0.005em; line-height: 1.4; }
-.pi-kind { grid-column: 2 / -1; margin-top: 0.15rem; line-height: 1.6; } /* (under the name) */
+.pi-name { font-size: 0.9rem; font-weight: 600; letter-spacing: -0.005em; line-height: 1.4; }
+.pi-kind { grid-column: 2 / -1; margin-top: 0.15rem; line-height: 1.6; text-wrap: balance; } /* (under the name) */
+/* (balance: when a long one has to go onto two lines, the browser breaks it into two lines of about
+   the same length, "graphic design / & data analysis", not one long line and a word left over) */
 
 .pi-visual {
   position: relative;
@@ -278,7 +294,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   text-transform: uppercase;
   color: var(--muted);
 }
-.pi-facts dd { margin: 0; font-size: 0.9rem; line-height: 1.4; }
+.pi-facts dd { margin: 0; font-size: 0.81rem; line-height: 1.4; }
 .pi-facts .pebbles.small { margin: 0.3rem 0 0; }
 
 /* (the others fade only while one is pointed at or tabbed to, not when the pointer is in the gaps) */
@@ -356,12 +372,12 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 
 @media (min-width: 761px) and (hover: hover) {
   .index-split.has-preview {
-    --wide: min(1040px, var(--room));
+    --wide: var(--frame); /* (the same frame as every page: see "The frame") */
     width: var(--wide);
-    margin-inline: calc((100% - var(--wide)) / 2); /* (out of the reading column, centered) */
+    margin-inline: calc((100% - var(--wide)) / 2);
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: clamp(2rem, 6vw, 5.5rem);
+    gap: clamp(1.75rem, 4vw, 3.5rem); /* (in the 720px frame: the list and the preview get the room) */
   }
   .has-preview .index-list {
     align-self: stretch; /* as tall as the preview beside it... */
@@ -430,12 +446,15 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   .pv .pi-visual { flex: 1; min-height: 0; aspect-ratio: auto; margin: 0; }
   .pv .pi-sum, .pv .pi-facts { margin-left: 0; }
   .pv .pi-sum { margin-top: 1.1rem; color: var(--fg); }
-  .pv .pi-facts { grid-template-columns: 1fr 1fr; column-gap: 1.5rem; }
+  /* role and tools side by side when there's room for both (two columns of at least 9rem), one under
+     the other when there isn't, so the tool pills keep to one row in a narrower window. auto-fit makes
+     as many columns as fit, each at least 9rem wide and sharing what's left. */
+  .pv .pi-facts { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); column-gap: 1.5rem; }
   .pv-go {
     align-self: start;
     margin-top: 1.1rem;
     font-family: var(--font-ui);
-    font-size: 0.85rem;
+    font-size: 0.765rem;
     border-bottom: 1px solid currentColor;
     padding-bottom: 1px;
     line-height: 1.3;
@@ -523,7 +542,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
   text-transform: uppercase;
   cursor: pointer;
 }
-.lightbox .lb-prev, .lightbox .lb-next { font-size: 0.95rem; letter-spacing: 0; }
+.lightbox .lb-prev, .lightbox .lb-next { font-size: 0.855rem; letter-spacing: 0; }
 .lightbox .lb-ctl[hidden] { display: none; }
 .lightbox .lb-ctl[aria-disabled="true"] { opacity: 0.25; }
 /* a post (see "The posts"): its slides sit side by side in a strip that slides along inside the
@@ -544,7 +563,7 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 @media (hover: hover) { .lightbox .lb-ctl:hover { color: var(--muted); } }
 
 /* ---------- About ---------- */
-/* the portrait lives in a slowly breathing blob, like the orb (the same shapes as the cursor) */
+/* the portrait lives in a slowly breathing blob, like the orb (the same shapes as the light/dark dot) */
 .about-hero .portrait {
   width: min(240px, 62vw);
   aspect-ratio: 1;
@@ -573,13 +592,8 @@ p { margin: 0 0 1.25rem; max-width: 46ch; }
 .timeline li + li { margin-top: 0.55rem; }
 
 /* ---------- A project's own page (its top is the panel: see .case-hero) ---------- */
-/* A case study is read like an article, so its column is wider than the other pages': 720px of
-   text, or less if that would reach the header's name or links (--room: see "Column"). Its
-   paragraphs fill the column rather than stopping at 46ch like the other pages' (see p), and are a
-   size up from the site's 14px: a longer line wants bigger type, so 15px keeps it near 110
-   characters, not 120. */
-.case-rest .page { max-width: calc(min(720px, var(--room)) + 3rem); }
-.case-body p { max-width: none; font-size: 15px; }
+/* (its column is the same frame as every other page's, and its paragraphs the same size and length:
+   see "The frame" and p) */
 
 .case-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.5rem; }
 .case-pair .shot { margin: 0; }
@@ -818,7 +832,7 @@ body:has(> .orb-wrap[data-pos^="top"]) .site-footer { padding-bottom: calc(24px 
   border-radius: 999px;
   background: var(--bg);
   white-space: nowrap;
-  font-size: 0.8rem;
+  font-size: 0.72rem;
   color: var(--muted);
   text-decoration: none;
   opacity: 0;
@@ -970,7 +984,7 @@ html:has(.orb-wrap.is-carousel) { touch-action: pan-y; }
 .orb-hint {
   width: max-content; /* one line when it fits; it wraps only on a narrow phone */
   text-wrap: balance;  /* (and then into two even lines, never one word left on its own) */
-  font-size: 0.8rem;
+  font-size: 0.72rem;
   color: var(--muted);
   opacity: 0;
   transition: opacity 0.4s;
@@ -1024,7 +1038,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 }
 .orb-wrap.is-docked.is-informed .orb-detail[data-h="center"] .detail-card { translate: -50% 0; }
 
-.d-title { margin: 0 0 0.25rem; font-size: 0.95rem; font-weight: 700; letter-spacing: -0.01em; }
+.d-title { margin: 0 0 0.25rem; font-size: 0.855rem; font-weight: 700; letter-spacing: -0.01em; }
 /* The line spacing of the tag and the summary each come from a variable, so the tuning panel (?tune)
    can change them live. var(--name, 1.8) means "the variable if it's set, otherwise 1.8". Unset,
    they're 1.45 and 1.25 (picked with the sliders). */
@@ -1036,9 +1050,9 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   text-transform: uppercase;
   color: var(--muted);
 }
-.d-sum { margin: 0 0 0.7rem; font-size: 0.85rem; line-height: var(--sum-lh, 1.25); color: var(--muted); }
+.d-sum { margin: 0 0 0.7rem; font-size: 0.765rem; line-height: var(--sum-lh, 1.25); color: var(--muted); }
 .d-link {
-  font-size: 0.85rem;
+  font-size: 0.765rem;
   color: var(--fg);
   text-decoration: none;
   border-bottom: 1px solid currentColor;
@@ -1149,7 +1163,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 /* (the title is a heading of a different size on the home page and on the project's page, so its
    line height is set here, to keep the two exactly alike) */
 .orb-wrap.is-expanded .d-title,
-.case-hero .d-title { grid-area: title; margin: 0; font-size: 1.4rem; line-height: 1.4; }
+.case-hero .d-title { grid-area: title; margin: 0; font-size: 1.26rem; line-height: 1.4; }
 /* a project's logo standing in for its name (logo in PROJECTS, script.js; and its page's title).
    Like your handwritten name, the drawing is a stencil ("mask") over a block of the text's color
    (currentColor), so it's in black and white like everything else: it's whatever color the title's
@@ -1177,9 +1191,9 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .orb-wrap.is-expanded .d-meta,
 .case-hero .d-meta  { grid-area: meta; margin: 0.35rem 0 0; }
 .orb-wrap.is-expanded .d-sum,
-.case-hero .d-sum   { grid-area: sum; margin: 0; font-size: 0.95rem; }
+.case-hero .d-sum   { grid-area: sum; margin: 0; font-size: 0.855rem; }
 .orb-wrap.is-expanded .d-link,
-.case-hero .d-link  { grid-area: link; justify-self: end; align-self: end; font-size: 0.95rem; }
+.case-hero .d-link  { grid-area: link; justify-self: end; align-self: end; font-size: 0.855rem; }
 
 .orb-wrap.is-settling.is-expanded .orb-detail[data-h][data-v] .detail-card { pointer-events: none; }
 
@@ -1223,7 +1237,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .case-rest { position: relative; background: var(--bg); }
 .case-body { padding: 4.5rem 0 8rem; }
 
-/* ---------- A project page that opens on its lead picture (Orangeball, for now) ----------
+/* ---------- A project page: it opens on its lead picture (every project's page does) ----------
    No panel. The page starts with the lead picture (data-lead in the page) and some notes beside
    it, on the page's own color, and everything after it is loose on the page. On the home page the
    ink grows out of the orb into the picture's exact place, turned the same way, and the picture
@@ -1234,7 +1248,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .back-link {
   display: inline-flex;
   gap: 0.45em;
-  font-size: 0.8rem;
+  font-size: 0.72rem;
   color: var(--muted);
   text-decoration: none;
   transition: color 0.2s;
@@ -1258,7 +1272,9 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 /* the picture: a 4:5 print, turned by --tilt (the ink reads the turn, and its corners, from here) */
 .lead { flex: 0 1 21rem; margin: 0; aspect-ratio: 4 / 5; rotate: var(--tilt, 0deg); }
 .lead-notes { flex: 1 1 15rem; }
-.lead img {
+/* (the picture, or until there is one, a placeholder box the same shape: .photo) */
+.lead img,
+.lead > .photo {
   display: block;
   width: 100%;
   height: 100%;
@@ -1266,6 +1282,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
   border-radius: 6px;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.16);
 }
+.lead > .photo { display: grid; } /* (a placeholder keeps its words in the middle: see .photo) */
 /* The words beside the picture keep one rhythm, measured as the space you see: from the line one
    block's letters stand on (its last baseline) to the top of the next block's capitals.
       8px   between a label and what it labels (MY ROLE and "research, design...")
@@ -1282,7 +1299,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
    bottom-right corner, the one nearest them. (The picture is turned 2 degrees, so that corner is
    about 6px above the bottom of its box; the last line's own room below its baseline is about 5.) */
 .lead-notes { padding-bottom: 0.05rem; }
-.lead-notes .d-title { margin: 0; font-size: 1.5rem; }
+.lead-notes .d-title { margin: 0; font-size: 1.35rem; }
 /* A project's name with its logo beside it: "Orangeball | logo". The rule between them is the
    title's right border, in the muted gray so it divides without adding weight.
    align-items: baseline lines them up the way type lines up: on the line the letters stand on. The
@@ -1304,7 +1321,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
    Helvetica Neue and hang nothing below the line, so the space you see between two lines is the
    line height less that: 1.45 left 0.74, and 1.08 leaves 0.37.) */
 .lead-notes .d-meta { margin: 0 0 0.57rem; line-height: 1.08; }
-.lead-notes .d-sum { margin: 0; max-width: 28ch; font-size: 0.95rem; color: var(--fg); }
+.lead-notes .d-sum { margin: 0; max-width: 28ch; font-size: 0.855rem; color: var(--fg); }
 /* the facts under them: your role, the tools, where to see it. Each term (dt) is a small grey label
    in spaced capitals (a step below a section's title, .label), with what it is (dd) under it. */
 .lead-facts { display: grid; gap: 0.92rem; margin: 1.87rem 0 0; }
@@ -1319,7 +1336,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 }
 /* line-height 1.4: half the gap between lines that the page's 1.8 leaves (0.4 of the letter size
    instead of 0.8), so a fact that wraps still reads as one item */
-.lead-facts dd { margin: 0; font-size: 0.9rem; line-height: 1.4; }
+.lead-facts dd { margin: 0; font-size: 0.81rem; line-height: 1.4; }
 /* (a link there, like the project's own account: a thin underline set a little below the letters,
    which lightens as you point at it) */
 .lead-facts a {
@@ -1332,7 +1349,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 
 /* Key decisions: each one a bold line saying what you chose, then why, with a little room between */
 .decisions { list-style: none; margin: 0; padding: 0; }
-.decisions li { font-size: 15px; line-height: 1.6; }
+.decisions li { line-height: 1.6; }
 .decisions li + li { margin-top: 1.25rem; }
 .decisions strong { display: block; margin-bottom: 0.2rem; font-weight: 600; }
 @media (max-width: 560px) {
@@ -1368,7 +1385,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .table .issue .stack::after  { background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }
 .table .issue .photo { background: color-mix(in srgb, var(--fg) 8%, var(--bg)); color: var(--muted); }
 .table .issue:focus-visible { outline-color: var(--fg); }
-.table-note { margin: 1rem 0 0; font-size: 0.8rem; color: var(--muted); }
+.table-note { margin: 1rem 0 0; font-size: 0.72rem; color: var(--muted); }
 
 /* On the home page the project's page is laid out see-through, only so the picture's place can be
    measured: nothing in it shows but the picture, and that only once the ink is there. Arriving: the
@@ -1383,10 +1400,14 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
 .case.is-lead .lead-notes,
 .case.is-lead .back-link,
 .case.is-lead .case-body > :not(.lead-head, .back-link) { visibility: hidden; }
-.case.is-lead .lead img { transition: opacity 0.45s ease; } /* (0.45s: DEVELOP in script.js) */
+.case.is-lead .lead img,
+.case.is-lead .lead > .photo { transition: opacity 0.45s ease; } /* (0.45s: DEVELOP in script.js) */
 .case.is-lead.is-arriving:not(.is-developing) .lead img,
-.case.is-lead.is-undeveloping .lead img { opacity: 0; }
-.case.is-lead.is-leaving .lead img { transition: opacity 0.35s ease; }
+.case.is-lead.is-arriving:not(.is-developing) .lead > .photo,
+.case.is-lead.is-undeveloping .lead img,
+.case.is-lead.is-undeveloping .lead > .photo { opacity: 0; }
+.case.is-lead.is-leaving .lead img,
+.case.is-lead.is-leaving .lead > .photo { transition: opacity 0.35s ease; }
 /* (the card under the orb goes as the ink sets off, and comes back as it returns) */
 .orb-wrap.is-docked.is-informed.is-leading .detail-card { opacity: 0; pointer-events: none; }
 /* (and no scroll bar while it comes and goes, so the page can't change width under the ink) */
@@ -1398,7 +1419,9 @@ html.lead-moving::-webkit-scrollbar { display: none; }
 .case-page .name-row.on-page { position: fixed; top: 0; left: 0; right: 0; }
 /* ...and the orb in the corner melts away while the panel covers its spot (script.js) */
 .orb-wrap.is-covered .orb,
-.orb-wrap.is-covered .orb-tip { visibility: hidden; }
+.orb-wrap.is-covered .orb-tip,
+.orb-wrap.is-stowed .orb,
+.orb-wrap.is-stowed .orb-tip { visibility: hidden; } /* (stowed: put away while you read, see STOWING in script.js) */
 
 /* the home page: .case lies over the top of the page, above everything but the header. While the
    project's page is taking over, the ink canvas and the panel's own parts underneath are hidden (the
@@ -1611,8 +1634,8 @@ html.case-open::-webkit-scrollbar { display: none; }
 .masthead { font-family: inherit; }
 
 /* Your name is the way home on every other page (.masthead). On the home page it's just your name
-   (.name-link, not a link at all), so the ink-blob cursor doesn't swell over it the way it does
-   over links (and where there's no blob cursor, it's the normal arrow, not a pointing hand). */
+   (.name-link, not a link at all), so the pointer stays the normal arrow over it, not the pointing
+   hand a link gets. */
 .name-link { display: inline-block; color: inherit; text-decoration: none; cursor: default; }
 /* Both are boxes exactly the drawing's height (not a line of text, which is taller and sits the drawing
    on its baseline), so the header row is the same height on every page, and your name in the same
@@ -1754,7 +1777,7 @@ html.case-open::-webkit-scrollbar { display: none; }
     display: block;
     padding: 0.85rem 0;
     font-weight: 500;
-    font-size: 0.8rem;
+    font-size: 0.72rem;
     letter-spacing: var(--nav-track); /* (the same as the laptop's menu, above) */
     text-transform: uppercase;
     text-decoration: none;
@@ -1893,12 +1916,16 @@ html.case-open::-webkit-scrollbar { display: none; }
 .orb-wrap.is-inline > :not(.orb-detail) { z-index: 50; }
 .orb-wrap.is-inline > .orb { z-index: 52; }
 
-/* ---------- Load-in ---------- */
-@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.block { animation: rise 0.9s var(--ease) both; }
-.block:nth-child(2) { animation-delay: 0.1s; }
-.block:nth-child(3) { animation-delay: 0.2s; }
-.block:nth-child(4) { animation-delay: 0.3s; }
+/* ---------- Load-in ----------
+   Each section lifts into place as the page arrives, and is still by the time the page change itself
+   has finished (the new page fades in over 0.5s, after 0.05s: see "Between pages" below). Short on
+   purpose: it plays on every page you open, so it has to be over before you start to read, not
+   something you wait through the tenth time. (The last of the first four: 0.15s + 0.35s = 0.5s.) */
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.block { animation: rise 0.35s var(--ease) both; }
+.block:nth-child(2) { animation-delay: 0.05s; }
+.block:nth-child(3) { animation-delay: 0.1s; }
+.block:nth-child(4) { animation-delay: 0.15s; }
 
 @media (max-width: 520px) {
   .shot { margin-bottom: 1.25rem; }
@@ -1930,49 +1957,20 @@ html.case-open::-webkit-scrollbar { display: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
-/* ---------- Cursor: a tiny ink blob instead of the arrow (mouse and trackpad only) ----------
-   It's white with "difference" blending, so it shows up as black on the paper and as white on
-   the ink (and the other way round in dark mode). script.js moves it and stretches it. */
-.has-blob,
-.has-blob * { cursor: none !important; }
-.cursor-blob {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 10000;
-  pointer-events: none;
-  mix-blend-mode: difference;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-.cursor-blob.on { opacity: 1; }
-.cursor-blob i {
-  position: absolute;
-  display: block;
-  width: 12px;
-  height: 12px;
-  margin: -6px 0 0 -6px;
-  background: #fff;
-  border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%;
-  animation: blob-morph 7s ease-in-out infinite;
-  transition: width 0.3s var(--ease), height 0.3s var(--ease), margin 0.3s var(--ease), scale 0.15s;
-}
-/* over anything clickable it swells a little, and it squishes while pressed */
-.cursor-blob.over-link i { width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; }
-/* the light/dark dot is smaller than the blob, which would cover it whole: so the blob steps aside
-   there, and the dot itself swells into its hover color where the cursor was */
-:root:has(.theme-dot:hover) .cursor-blob { opacity: 0; }
-.cursor-blob.down i { scale: 0.7; }
-/* over one of the posts on the table (Orangeball's archive) the cursor is the post's title instead:
-   a small pill of ink with the title in it, centred on the pointer (script.js: POST TITLES), in the
-   same Helvetica as everything else. Solid ink rather than the blob's see-through white, so the
-   words stay readable over any picture. It grows out of the blob's size as it comes in, and the
-   blob steps aside while it's there.
+/* ---------- The pointer ----------
+   The system's own: the arrow, the pointing hand over anything clickable, the text cursor over words,
+   the grabbing hand on a post you can move, at whatever size someone has set it to. (A home-made
+   cursor can't do all that, and it sat right on the link you were about to click.) The rules that
+   pick which one are with the things themselves, e.g. .issue and .orb.
+
+   Over one of the posts on the table (Orangeball's archive), a small pill of ink just under the
+   pointer says which post it is (script.js: POST TITLES), in the same Helvetica as everything else.
+   Solid ink, so the words stay readable over any picture. It grows in as it comes up.
    script.js moves it with `translate`, not `transform`, because of the order they're applied in:
    translate, then rotate, then scale, then transform. With `translate` the scale it grows in with
-   happens around its own middle, right under the pointer. With `transform` the move comes after
-   the scale and gets scaled too: at 40% size it sat 40% of the way from the window's top-left
-   corner to the pointer, and flew in from there every time it came up. */
+   happens around its own middle. With `transform` the move comes after the scale and gets scaled
+   too: at 40% size it sat 40% of the way from the window's top-left corner to the pointer, and flew
+   in from there every time it came up. */
 .cursor-title {
   position: fixed;
   top: 0;
@@ -1984,7 +1982,7 @@ html.case-open::-webkit-scrollbar { display: none; }
   background: var(--fg);
   color: var(--bg);
   font-family: var(--font-ui);
-  font-size: 0.75rem;
+  font-size: 0.675rem;
   font-weight: 500;
   line-height: 1.2;
   white-space: nowrap;
@@ -1993,9 +1991,10 @@ html.case-open::-webkit-scrollbar { display: none; }
   /* going: it just fades, at full size, and only shrinks back once it's gone */
   transition: opacity 0.15s, scale 0s 0.15s;
 }
-/* coming: it grows out of the blob's size as it fades in */
+/* coming: it grows in as it fades in */
 .cursor-title.is-on { opacity: 1; scale: 1; transition: opacity 0.18s, scale 0.3s var(--ease); }
-.post-title .cursor-blob { opacity: 0; }
+
+/* the slow wobble of the small blobs (the light/dark dot, the projects list's marker) */
 @keyframes blob-morph {
   0%, 100% { border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%; }
   33%      { border-radius: 44% 56% 58% 42% / 56% 44% 56% 44%; }

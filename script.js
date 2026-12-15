@@ -52,32 +52,15 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 //             (leave as undefined to show each visitor's own clock instead)
 const NOW = { doing: "", city: "Honolulu, Hawaii", timeZone: "Pacific/Honolulu" };
 
-// ---------- The footer of a project opened on the home page ----------
-// On the home page a project opens over the page itself (see THE CASE further down), with the rest of
-// its page fetched from the project's file. That's only the page's main part (its .case-body), so the
-// project would end without the footer its own page has. It gets this one: the same footer, made here,
-// before the year, the clock and the light/dark dot are set up just below, so they're set up in it
-// too, like in every page's footer. (THE CASE puts it at the foot of the project.)
-const caseFooter = document.body.classList.contains("landing") ? document.createElement("footer") : null;
-if (caseFooter) {
-  caseFooter.className = "site-footer";
-  caseFooter.innerHTML = '<p class="now" data-now></p><span class="sign" aria-hidden="true"></span>' +
-    '&copy; <span data-year></span> Michael Ottiger';
-}
-// every element that matches, that footer's included (it isn't in the page yet, so querySelectorAll
-// on the page alone wouldn't find what's in it)
-const withCaseFooter = (sel) =>
-  [...document.querySelectorAll(sel), ...(caseFooter ? caseFooter.querySelectorAll(sel) : [])];
-
 // ---------- Footer year ----------
-withCaseFooter("[data-year]").forEach((el) => {
+document.querySelectorAll("[data-year]").forEach((el) => {
   el.textContent = new Date().getFullYear();
 });
 
 // ---------- "Now" line: what you're doing + your local time ----------
 // The words go in a span of their own, so rewriting them every second leaves the light/dark dot
 // after them alone (see "Light / dark mode").
-const nowEls = withCaseFooter("[data-now]").map((el) => {
+const nowEls = [...document.querySelectorAll("[data-now]")].map((el) => {
   const words = document.createElement("span");
   el.prepend(words);
   return words;
@@ -133,7 +116,7 @@ function readInkColor() {
 // pages that's where the time is, so the two share one spot (a .now-swap: both in the same place,
 // see style.css) and the time steps aside while the dot speaks.
 const themeSays = [];
-const themeDots = withCaseFooter("[data-now]").map((el, i) => {
+const themeDots = [...document.querySelectorAll("[data-now]")].map((el, i) => {
   const dot = document.createElement("button");
   dot.type = "button";
   dot.className = "theme-dot";
@@ -1343,7 +1326,8 @@ if (inline) {
 // TELLING: the label beside the corner orb shows on its own twice. For a few seconds when you first
 // pause on the page, so you know what the dot does before you ever tap it; and whenever you're at the
 // end of the page, where the next step is what you'd be looking for (on a page too short to scroll,
-// that's always). It keeps quiet while you scroll (the orb tucks itself into a small drop then too)
+// that's always). It keeps quiet while you scroll (the orb tucks itself into a small drop then too,
+// or goes away altogether where it would sit on the words: see STOWING)
 // and comes back a moment after you stop, if you're at the end. On a project's page with a panel at
 // the top, the orb is hidden under the panel when you arrive, so there its first pause is the first
 // one after it's come out from under it. On a laptop it also shows whenever you point at the orb (see
@@ -1370,6 +1354,48 @@ if (!inline) {
     quiet = setTimeout(tell, 700);
   }, { passive: true });
   addEventListener("resize", tell);
+}
+
+// STOWING: where the corner orb sits over the words (on a phone there's no margin for it, so it always
+// does; on a laptop it's out in the empty margin and this never happens), it goes away while you
+// scroll down to read, and comes back when you scroll up, when you reach the end of the page (where
+// the next step it offers is what you'd be looking for), or back at the top. The header does the same
+// on a phone (see headerOnScroll), so reading, the page has the screen to itself, and the moment you
+// go back up both are there. Stowed, it melts away like it does under a project's panel (the frame
+// loop shrinks it to nothing) and can't be tapped (style.css: .is-stowed).
+const stow = { on: false };
+if (!inline) {
+  const col = document.querySelector(".page"); // (the column the words are in)
+  const overWords = () => {
+    if (!col) return false;
+    const r = col.getBoundingClientRect(), cs = getComputedStyle(col);
+    const left = r.left + parseFloat(cs.paddingLeft), right = r.right - parseFloat(cs.paddingRight);
+    const o = orb.getBoundingClientRect();
+    return o.left < right && o.right > left; // (do the two overlap, left to right?)
+  };
+  // (the very end: only there has the footer made room for it, see the Footer in style.css; a little
+  //  short of it, it would come back on top of the clock)
+  const atEnd = () => scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+  const set = (on) => {
+    if (stow.on === on) return;
+    stow.on = on;
+    wrap.classList.toggle("is-stowed", on);
+  };
+  let lastY = scrollY;
+  addEventListener("scroll", () => {
+    const y = scrollY, dy = y - lastY;
+    if (y < 60 || atEnd() || !overWords() || isOpen() || wrap.classList.contains("is-dragging")) {
+      set(false);
+      lastY = y;
+      return;
+    }
+    if (Math.abs(dy) < 8) return; // (ignore tiny wobbles: they add up until they count)
+    set(dy > 0);
+    lastY = y;
+  }, { passive: true });
+  // (made wide enough, or the end reached as Safari's toolbar shrinks away: it's back)
+  addEventListener("resize", () => { if (!overWords() || atEnd()) set(false); });
+  wrap.addEventListener("focusin", () => set(false)); // (tabbing to it brings it back)
 }
 
 // ----- The big ink canvas: covers the whole screen, behind the menu text -----
@@ -1404,8 +1430,13 @@ function readPanelGeom() {
 
 function sizeField() {
   readPanelGeom();
-  W = root.clientWidth;
-  H = root.clientHeight;
+  // The canvas's own size: it covers the window (style.css: .ink-field), so that's the window's size,
+  // measured where it counts. (Not the page's clientHeight: on an iPhone that stays at the height the
+  // window has with Safari's toolbar out, so once the toolbar shrinks away as you scroll, the ink was
+  // drawn for a shorter window than it's shown in, stretched, and cut off along the bottom.)
+  const box = fieldCanvas.getBoundingClientRect();
+  W = Math.round(box.width) || root.clientWidth;
+  H = Math.round(box.height) || root.clientHeight;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   resCap = Math.min(dpr, Math.sqrt(PIXEL_BUDGET / (W * H)));
   resScale = resScale ? Math.min(resScale, resCap) : resCap;
@@ -2585,8 +2616,8 @@ if (caseEl) {
 }
 
 // =====================================================================
-// LEADING: a project whose page opens on a lead picture (an element with data-lead: Orangeball, for
-// now) has no panel. Its page is laid out over the home page straight away, see-through and with
+// LEADING: a project whose page opens on a lead picture (an element with data-lead: every project's
+// page, now) has no panel. Its page is laid out over the home page straight away, see-through and with
 // everything in it waiting, so the picture's place can be measured. The ink grows out of the orb
 // into exactly that place, turned the way the picture is (the frame loop follows it there, every
 // frame, so it lands right even if the page moves). Once it's there the picture develops on it, like
@@ -2624,7 +2655,8 @@ function openLead() {
   lead.el = caseBody.querySelector("[data-lead]");
   const cs = getComputedStyle(lead.el);
   lead.turn = ((parseFloat(cs.rotate) || 0) * Math.PI) / 180;
-  lead.corner = parseFloat(getComputedStyle(lead.el.querySelector("img") || lead.el).borderTopLeftRadius) || 0;
+  // (its picture, or the placeholder box standing in for one)
+  lead.corner = parseFloat(getComputedStyle(lead.el.querySelector("img, .photo") || lead.el).borderTopLeftRadius) || 0;
   measureLead();
   wrap.classList.add("is-leading"); // (the card under the orb goes)
   syncHint();
@@ -3122,7 +3154,8 @@ function frame(now) {
   // always reads as something you can click: gathered, with the projects out, or holding a project
   const hoverGrow = orbHovered && !carry ? 1.1 : 1;
   // on the reading pages the floating orb tucks itself into a small drop while you scroll, so it
-  // doesn't sit on the words you're reading, and swells back a moment after you stop
+  // doesn't sit on the words you're reading, and swells back a moment after you stop (and where it
+  // would sit on them, it goes away altogether while you read on down: see STOWING)
   const tuck = !inline && !isOpen() && docked < 0 && now - lastScroll < 650 ? 0.4 : 1;
   // on a project's page the panel at the top covers the orb's corner (ink on ink would just look like
   // a bump on the panel): the orb melts away while the panel is there, and comes back once you've
@@ -3135,7 +3168,7 @@ function frame(now) {
       if (covered && isOpen()) setOpen(false);
     }
   }
-  const target = covered ? 0 : dragging ? 1.2 : nearDock ? 1.3 : (docked >= 0 ? 1.2 : isOpen() ? 0.85 : tuck) * hoverGrow;
+  const target = covered || stow.on ? 0 : dragging ? 1.2 : nearDock ? 1.3 : (docked >= 0 ? 1.2 : isOpen() ? 0.85 : tuck) * hoverGrow;
   blobScale += (target - blobScale) * smooth(9);
   const pulse = 1 + 0.035 * (1 - Math.cos((2 * Math.PI * t) / 4.5));
   // during the intro the orb is born when the falling drop lands
@@ -4346,35 +4379,21 @@ wirePhotos(document);
 }
 
 // =====================================================================
-// CURSOR: a tiny ink blob follows the mouse instead of the arrow. It swells a little over
-// anything clickable, squishes when you press, and stretches out along the way it's moving,
-// like the orbs do. Over one of Orangeball's posts it becomes that post's title instead (see POST
-// TITLES below). (Mouse and trackpad only: phones and tablets keep their normal touch.)
+// POST TITLES (mouse and trackpad only: phones and tablets show a post's title when it opens). Over
+// one of the posts lying on Orangeball's table, a small pill of ink just under the pointer says which
+// post it is, so you can read what each one is before you open it. The title is the one in the
+// post's own <figcaption> (hidden on the table: it's what the reader shows when the post is open; see
+// postTitle). It steps aside while you hold a post down to move it, so it never covers the post
+// you're carrying, and it's kept inside the window near an edge (under the pointer, or over it near
+// the bottom). Going from one post to the next it stays up and just changes its words: the small gap
+// between two posts doesn't put it away (it waits a moment, in case you're only crossing to the next
+// one), so it never blinks off and on as you move along the table. (style.css: .cursor-title)
+// The pointer itself is the system's own everywhere: see "The pointer" in style.css.
 // =====================================================================
-// (on every page. It only takes over from the arrow once it knows where the mouse is, so a page never
-// opens with no cursor at all: see "page to page" below.)
 if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
-  const blob = document.createElement("div");
-  blob.className = "cursor-blob";
-  blob.setAttribute("aria-hidden", "true");
-  const core = document.createElement("i");
-  blob.appendChild(core);
-  document.body.appendChild(blob);
-
-  let x = -100, y = -100;      // where the pointer is
-  let px = x, py = y;          // where it was last frame
-  let vx = 0, vy = 0;          // smoothed speed (px/s)
-  let raf = 0, last = 0;
-  const CLICKABLE = "a, button, [role='button'], label, summary, input, select, textarea";
-
-  // POST TITLES: over one of the posts lying on the table, the cursor is the post's title, in a small
-  // pill of ink centred on the pointer, so you can read what each one is before you open it. The
-  // title is the one in the post's own <figcaption> (hidden on the table: it's what the reader shows
-  // when the post is open; see postTitle). It steps aside while you hold a post down to move it, so
-  // it never covers the post you're carrying, and it's kept inside the window near an edge.
-  // Going from one post to the next it stays up and just changes its words: the small gap between
-  // two posts doesn't put it away (it waits a moment, in case you're only crossing to the next one),
-  // so it never blinks off and on as you move along the table. (style.css: .cursor-title)
+  let x = 0, y = 0;     // where the pointer is
+  let inside = false;   // ...and whether it's over the page at all
+  let held = false;     // a button is down (carrying a post, or about to open one)
   const tag = document.createElement("div");
   tag.className = "cursor-title";
   tag.setAttribute("aria-hidden", "true"); // (each post's picture already says its title: its alt text)
@@ -4387,16 +4406,18 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
     letGo = 0;
     titled = false;
     tag.classList.remove("is-on");
-    root.classList.remove("post-title");
   };
-  // (centred on the pointer, but never past the window's edge. It's moved with `translate`, not
-  // `transform`: see .cursor-title in style.css for why that matters)
+  // Centred under the pointer, clear of the arrow or the hand (24px down), but never past the
+  // window's edge: near the bottom it goes just over the pointer instead. It's moved with
+  // `translate`, not `transform`: see .cursor-title in style.css for why that matters.
   const moveTitle = () => {
     const left = Math.min(innerWidth - 8 - tagW, Math.max(8, x - tagW / 2));
-    tag.style.translate = `${left}px ${y - tagH / 2}px`;
+    const under = y + 24;
+    const top = under + tagH > innerHeight - 8 ? y - 12 - tagH : under;
+    tag.style.translate = `${left}px ${top}px`;
   };
   const showTitle = (target) => {
-    if (blob.classList.contains("down")) { if (titled) hideTitle(); return; }
+    if (held) { if (titled) hideTitle(); return; }
     const post = target instanceof Element ? target.closest(".scatter .issue") : null;
     const title = post ? postTitle(post).trim() : ""; // (just the title: not the "7 slides" the reader adds)
     if (!title) {
@@ -4417,80 +4438,30 @@ if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
     moveTitle();
     titled = true;
     tag.classList.add("is-on"); // (adding a class it already has changes nothing)
-    root.classList.add("post-title");
-  };
-
-  // put it at x, y, and swell it if what's under it can be clicked
-  const place = (target) => {
-    blob.style.transform = `translate(${x}px, ${y}px)`;
-    const over = target instanceof Element && target.closest(CLICKABLE);
-    blob.classList.toggle("over-link", !!over);
-    showTitle(target);
-    root.classList.add("has-blob"); // (now the arrow can go)
-    blob.classList.add("on");
-  };
-
-  // Page to page: when you click through to another page, the blob is saved where it is, and the new
-  // page puts it straight back there (sessionStorage lasts as long as the tab). Without that, the
-  // arrow stays until the mouse moves. (Only if it was saved just now: an old position could be
-  // anywhere by the time you come back.)
-  addEventListener("pagehide", () => {
-    if (!blob.classList.contains("on")) return; // (the mouse is outside the window)
-    try { sessionStorage.setItem("blobAt", JSON.stringify({ x, y, t: Date.now() })); } catch (e) {}
-  });
-  try {
-    const at = JSON.parse(sessionStorage.getItem("blobAt") || "null");
-    sessionStorage.removeItem("blobAt");
-    if (at && Date.now() - at.t < 4000) {
-      x = px = at.x;
-      y = py = at.y;
-      place(document.elementFromPoint(x, y));
-    }
-  } catch (e) {}
-
-  const tick = (now) => {
-    const dt = Math.min(0.05, (now - (last || now)) / 1000) || 0.016;
-    last = now;
-    const k = 1 - Math.exp(-dt * 18);
-    vx += ((x - px) / dt - vx) * k;
-    vy += ((y - py) / dt - vy) * k;
-    px = x;
-    py = y;
-    const speed = Math.hypot(vx, vy);
-    // stretch along the direction of travel and thin out across it (same area, like the orbs)
-    const st = reduceMotion ? 0 : Math.min(0.6, speed / 1800);
-    const ang = Math.atan2(vy, vx);
-    core.style.transform = `rotate(${ang}rad) scale(${1 + st}, ${1 / Math.sqrt(1 + st)})`;
-    if (speed > 2) raf = requestAnimationFrame(tick);
-    else { raf = 0; last = 0; vx = vy = 0; core.style.transform = ""; }
   };
 
   addEventListener("pointermove", (e) => {
     if (e.pointerType === "touch") return;
     x = e.clientX;
     y = e.clientY;
-    place(e.target);
-    if (!raf) raf = requestAnimationFrame(tick);
+    inside = true;
+    showTitle(e.target);
   }, { passive: true });
-  // scrolling slides things under it while the mouse stays still (no pointermove then): look again
-  addEventListener("scroll", () => {
-    if (blob.classList.contains("on")) place(document.elementFromPoint(x, y));
-  }, { passive: true });
+  // scrolling slides the posts under a pointer that stays still (no pointermove then): look again
+  addEventListener("scroll", () => { if (inside) showTitle(document.elementFromPoint(x, y)); }, { passive: true });
   addEventListener("pointerdown", (e) => {
     if (e.pointerType === "touch") return;
-    x = e.clientX; // (so where it's saved, if this click goes to another page, is exactly where you clicked)
-    y = e.clientY;
-    blob.classList.add("down");
-    place(e.target);
+    held = true;
+    if (titled) hideTitle();
   });
   addEventListener("pointerup", () => {
-    blob.classList.remove("down");
+    held = false;
     // (let go: the title comes back over whatever post is under it now, a moment after the post
     // you carried has settled, or the reader has opened over it)
-    setTimeout(() => { if (blob.classList.contains("on")) place(document.elementFromPoint(x, y)); }, 60);
+    setTimeout(() => { if (inside) showTitle(document.elementFromPoint(x, y)); }, 60);
   });
-  root.addEventListener("pointerleave", () => { blob.classList.remove("on"); hideTitle(); }); // left the window
-  addEventListener("blur", () => { blob.classList.remove("on", "down"); hideTitle(); });
+  root.addEventListener("pointerleave", () => { inside = false; hideTitle(); }); // left the window
+  addEventListener("blur", () => { held = false; hideTitle(); });
 }
 
 // =====================================================================
