@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" role="img" aria-label="MO">
+  <!-- m + o in one pill. Grid: 8 x 4 units, 100 per unit. Ends are radius 2, the O is radius 1.
+       Both cuts are 1/2 unit wide and lean 1 unit over the height of 4. Made by make.py. -->
+  <path fill="#ecebe7" fill-rule="evenodd" d="M200 0L600 0A200 200 0 0 1 800 200A200 200 0 0 1 600 400L361.53 400A9 9 0 0 1 352.8 388.82L417.23 131.06A25 25 0 0 0 368.73 118.94L300.17 393.18A9 9 0 0 1 291.43 400L206.91 400A9 9 0 0 1 198.18 388.82L262.62 131.06A25 25 0 0 0 214.11 118.94L148.03 383.28A9 9 0 0 1 136.43 389.63A200 200 0 0 1 0 200A200 200 0 0 1 200 0Z
+    M500 200A100 100 0 0 1 700 200A100 100 0 0 1 500 200Z"/>
+</svg>

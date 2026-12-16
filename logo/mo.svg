@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400">
+  <title>Michael Ottiger</title>
+  <!-- On a grid 8 units wide and 4 tall (1 unit = 100). Every stroke is 1 unit, both spaces are 2 x 2,
+       and every corner is a quarter of a unit. The arm at the top left and the foot under the first
+       space are the same size, pointing opposite ways. The first space opens at the bottom, which makes
+       the M; the second is a circle, the O. fill-rule="evenodd" is what makes the circle a hole: a
+       shape inside a shape is cut out of it. To recolor the logo, change fill. -->
+  <path fill="#0a0a0c" fill-rule="evenodd" d="
+    M25 0 H775 A25 25 0 0 1 800 25 V375 A25 25 0 0 1 775 400
+    H425 A25 25 0 0 1 400 375 V125 A25 25 0 0 0 375 100 H225 A25 25 0 0 0 200 125
+    V275 A25 25 0 0 0 225 300 H275 A25 25 0 0 1 300 325 V375 A25 25 0 0 1 275 400
+    H125 A25 25 0 0 1 100 375 V125 A25 25 0 0 0 75 100
+    H25 A25 25 0 0 1 0 75 V25 A25 25 0 0 1 25 0 Z
+    M500 200 A100 100 0 1 0 700 200 A100 100 0 1 0 500 200 Z"/>
+</svg>

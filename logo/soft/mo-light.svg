@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 400" role="img" aria-label="MO">
+  <!-- m + o in one rounded box, 8.5 x 4 units, 100 per unit. Corners and the O have radius 1, the feet 1/2,
+       the slits are 3/4 wide, and every stroke is 1 thick. Made by make.py. To recolour it, change fill. -->
+  <path fill="#ecebe7" fill-rule="evenodd" d="M100 0L750 0A100 100 0 0 1 850 100L850 300A100 100 0 0 1 750 400L459.88 400A50 50 0 0 1 411.25 338.37L457.22 146.23A37.5 37.5 0 0 0 384.28 128.77L328.57 361.63A50 50 0 0 1 231.31 338.37L277.28 146.23A37.5 37.5 0 0 0 204.34 128.77L148.63 361.63A50 50 0 0 1 100 400A100 100 0 0 1 0 300L0 100A100 100 0 0 1 100 0Z
+    M550 200A100 100 0 0 1 750 200A100 100 0 0 1 550 200Z"/>
+</svg>
