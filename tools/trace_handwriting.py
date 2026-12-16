@@ -14,7 +14,8 @@
 --kern    move everything right of a point sideways, to close up (or open) one gap: at,by
           (at: a point in the gap, measured across the drawing as it comes out WITHOUT any --kern;
           by: how far, negative = closer, in the drawing's units). Repeat for more gaps.
-          Your name uses --kern 105,-10.5 --kern 169,-12.5 --kern 226,-8 --kern 802,-23 (M-I, I-C, C-H, I-G).
+          Your name uses --kern 105,-10.5 --kern 169,-12.5 --kern 226,-8 --kern 802,-23 (M-I, I-C, C-H, I-G)
+          --kern 507,-47.2 (the space between the two names).
 
 The SVG records its letter height (data-cap, in the drawing's own units), so the site can show
 words from different photos at the same letter size.

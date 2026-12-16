@@ -4110,7 +4110,11 @@ function lbFill(i) {
     lbPostCap();
     return;
   }
-  lbox.ph.replaceChildren(lbSrc(i).cloneNode(true));
+  // (the picture on the page may already be hidden, as if lifted off it, and a copy takes that with it:
+  // so the copy is always made visible)
+  const copy = lbSrc(i).cloneNode(true);
+  copy.style.visibility = "";
+  lbox.ph.replaceChildren(copy);
   const cap = shots[i].querySelector("figcaption");
   // the caption, and where you are in the set ("3 / 8")
   const where = shots.length > 1 ? i + 1 + " / " + shots.length : "";

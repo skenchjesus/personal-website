@@ -20,10 +20,10 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Orangeball's Built to Survive post: its cover">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="favicon.ico?v=6" sizes="48x48">
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=6">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=5">
-<link rel="stylesheet" href="style.css?v=20261479">
+<link rel="icon" href="favicon.ico?v=10" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=10">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=9">
+<link rel="stylesheet" href="style.css?v=20261489">
 <script>try{localStorage.removeItem("theme");var t=sessionStorage.getItem("theme")}catch(e){}if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 </head>
 <!-- A project's own page (its card on projects.html and its orb both link here).
@@ -361,12 +361,57 @@
       <section class="block">
         <h2 class="label">Process</h2>
         <p>Placeholder: how a post comes together, from the question to the finished slides. Where the numbers come from and how you work them out in RStudio, how you sketch the layout, what gets cut. Early drafts and dead ends belong here too.</p>
-        <!-- Two slides from one post, side by side: the key that explains the scale, then the scale
-             at work. (The slides are 4:5, the shape --r gives the boxes, so nothing is cropped.) -->
+        <!-- Two pages from one post (Built to Survive), side by side: who is hurt, then what that does to
+             every team. (The pages are 4:5, the shape --r gives the boxes, so nothing is cropped.) -->
         <div class="case-pair">
-          <figure class="shot"><div class="photo" style="--r: 4/5"><img src="images/orangeball/dpoy-ranked/02.jpg?v=2" alt="DPOY Ranked: how the winners were graded, on three defensive pillars (dominance, impact and versatility), each scored from 5 to 10 on a triangle" loading="lazy"></div><figcaption>The key: three defensive pillars</figcaption></figure>
-          <figure class="shot"><div class="photo" style="--r: 4/5"><img src="images/orangeball/dpoy-ranked/07.jpg?v=2" alt="DPOY Ranked: Victor Wembanyama at number one, his triangle filled out to the edges" loading="lazy"></div><figcaption>Applied: Victor Wembanyama, No. 1</figcaption></figure>
+          <figure class="shot"><div class="photo" style="--r: 4/5"><img src="images/orangeball/built-to-survive/03.jpg?v=2" alt="Built to Survive, the injury report: injured players on rings around the word return, from one week to the whole season, sitting further out the longer they will be away" loading="lazy"></div><figcaption>The injury report</figcaption></figure>
+          <figure class="shot"><div class="photo" style="--r: 4/5"><img src="images/orangeball/built-to-survive/04.jpg?v=2" alt="Built to Survive, the survival instinct: all 30 teams plotted by bench depth and by how much value they keep without their best player, in four groups" loading="lazy"></div><figcaption>The survival instinct</figcaption></figure>
         </div>
+        <!-- The idea behind the second one, as code: closed until someone wants it. <details> is the
+             browser's own open-and-close box, so it needs no script, and works with a keyboard. This is
+             the heart of depth_ratings.R, not all of it. (Inside <pre> every space shows, so the code
+             starts at the edge. < and & are written &lt; and &amp;, or they'd be read as HTML. Each
+             comment is in a <span>, to be grey. The tabindex lets a keyboard scroll it sideways.) -->
+        <details class="code">
+          <summary>How resilience is worked out, in R</summary>
+<pre tabindex="0" role="region" aria-label="R code"><code><span># Player value: Box Plus/Minus (Basketball-Reference), blending 2026-27</span>
+<span># so far, 2025-26, and 2024-25 (half weight), shrunk toward a prior</span>
+REPLACEMENT_BPM &lt;- -2.0   <span># replacement level</span>
+ROTATION_MIN    &lt;- c(36, 34, 32, 30, 28, 22, 20, 16, 12, 10)
+
+<span># Team value index: sort players best -&gt; worst, pad short rosters with</span>
+<span># replacement players, then weight each slot by its rotation minutes.</span>
+team_value &lt;- function(bpm) {
+  b &lt;- sort(bpm, decreasing = TRUE)
+  b &lt;- c(b, rep(REPLACEMENT_BPM, 10))[1:10]
+  sum((b - REPLACEMENT_BPM) * ROTATION_MIN / 48)
+}
+
+rate_team &lt;- function(df) {
+  df     &lt;- arrange(df, desc(bpm_s))
+  b      &lt;- df$bpm_s
+  padded &lt;- c(b, rep(REPLACEMENT_BPM, 10))
+  full   &lt;- team_value(b)
+  tibble(
+    star  = df$player[1],
+    value = full,
+    <span># avg BPM of 6th-10th men</span>
+    depth = mean(padded[6:10]),
+    <span># share of value kept without best player</span>
+    resilience = team_value(b[-1]) / full
+  )
+}
+
+<span># Rate a team on every day of the window with whoever is available</span>
+<span># that day, then average.</span>
+rate_window &lt;- function(df) {
+  daily &lt;- map_dfr(window_days, function(d) {
+    available &lt;- filter(df, is.na(back) | back &lt;= d)
+    rate_team(available) |&gt; select(value, depth, resilience)
+  })
+  summarise(daily, across(everything(), mean))
+}</code></pre>
+        </details>
       </section>
 
       <!-- Two or three choices you made, each with why: the reasoning is what a reader is after. -->
@@ -400,6 +445,6 @@
 
   <footer class="site-footer"><p class="now" data-now></p><span class="sign" aria-hidden="true"></span>&copy; <span data-year></span> Michael Ottiger</footer>
 </div>
-<script src="script.js?v=20261479"></script>
+<script src="script.js?v=20261489"></script>
 </body>
 </html>

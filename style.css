@@ -466,15 +466,31 @@ p { margin: 0 0 1.25rem; max-width: 34em; }
 /* ---------- Screenshots on a project's page ----------
    Each one is a photo in its own shape with a caption. As you scroll to it, it spreads in like a
    drop of ink: a small round drop that opens out into the rounded rectangle (script.js adds .in).
-   Hover rounds its corners a little more; a tap opens it large. */
+   Hover magnifies it a touch, keeping its shape; a tap opens it large. */
 .shot { margin: 0 0 1.75rem; cursor: zoom-in; }
 .shot .photo {
   aspect-ratio: var(--r, 1);
   border-radius: var(--r-sm);
-  transition: border-radius 0.7s var(--ease), scale 0.7s var(--ease);
+  transition: scale 0.7s var(--ease);
 }
 @media (hover: hover) {
-  .shot:hover .photo { border-radius: 30px; scale: 1.015; }
+  .shot:hover .photo { scale: 1.015; }
+}
+/* The edge of a picture, one rule for the whole site: a picture lying flat gets a faint line, and one
+   that's loose or lifted (a turned print, the pile on the projects page, a picked-up post) gets a soft
+   shadow. Both say where it ends, and which one says whether it's fixed there.
+   The line is drawn on top of the picture, just inside its edge, so it takes no room and follows its
+   rounded corners. It's the text color, mostly see-through: grey on white, and in dark mode a
+   light line that only shows on dark pictures, the ones that would melt into the page.
+   (The enlarged view lies flat too, so it keeps the line.) */
+.shot .photo::after,
+.lightbox .lb-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 16%, transparent);
+  pointer-events: none;
 }
 .shot figcaption {
   margin-top: 0.6rem;
@@ -615,6 +631,36 @@ p { margin: 0 0 1.25rem; max-width: 34em; }
   .case-pair { gap: 1.5rem; }
 }
 
+/* Code behind a piece of work (Orangeball): one line that opens. Closed, it's as quiet as a caption
+   between two hairlines, with a + to say there's more; the code keeps its own line breaks, so on a
+   narrow screen it scrolls sideways inside its box rather than wrapping. */
+.code {
+  --line: 1px solid color-mix(in srgb, var(--fg) 16%, transparent);
+  margin-top: 2rem;
+  border-block: var(--line);
+}
+.code summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 0;
+  list-style: none;  /* (no little triangle) */
+  cursor: pointer;
+}
+.code summary::-webkit-details-marker { display: none; }  /* (nor Safari's) */
+.code summary::after { content: "+"; color: var(--muted); transition: color 0.2s; }
+.code[open] summary::after { content: "\2013"; }          /* (an en dash: the minus to its plus) */
+@media (hover: hover) { .code summary:hover::after { color: var(--fg); } }
+.code pre {
+  margin: 0;
+  padding: 0.35rem 0 1.25rem;
+  overflow-x: auto;
+  font: 0.72rem/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  -webkit-text-size-adjust: 100%;  /* (a phone held sideways would otherwise enlarge it) */
+}
+.code code { font: inherit; }
+.code pre span { color: var(--muted); }
+
 /* ---------- The panel's display (Orangeball's posts) ----------
    The panel is the project's shop window: everything it made, scattered across it like prints
    tossed on a table, each a little turned, some overlapping. Pick one up and drag it anywhere (it
@@ -732,18 +778,20 @@ p { margin: 0 0 1.25rem; max-width: 34em; }
   text-transform: uppercase;
   color: var(--muted);
 }
-/* Your mark, signing off before the ©: the M tile (images/mark.svg), drawn in the footer's own color
-   so it follows light and dark mode with the words. The file is only its shape: as a mask, it lets
-   the color behind it show through where the tile is, and nothing where the m is cut out. Sized to
-   sit inside the line, so the footer doesn't grow, and lowered to center on the capitals. */
+/* Your logo, signing off before the ©: the M and O (images/mark.svg, made by
+   tools/make_favicon.py), drawn in the footer's own color so it follows light and dark mode with the
+   words. The file is only its shape: as a mask, it lets the color behind it show through where the
+   logo is, and nothing anywhere else. 1.157em is 12px beside these 10.37px
+   letters: the logo is 4 units tall, so each unit is 3px and its straight edges stay sharp. It's
+   lowered to center on the capitals, and fits inside the line, so the footer doesn't grow. */
 .sign {
   display: inline-block;
-  height: 1.25em;
-  aspect-ratio: 652 / 390;
+  height: 1.157em;
+  aspect-ratio: 8 / 4;
   margin-right: 0.75em;
-  vertical-align: -0.27em;
+  vertical-align: -0.22em;
   background: currentColor;
-  mask: url(images/mark.svg) center / contain no-repeat;
+  mask: url(images/mark.svg?v=5) center / contain no-repeat;
 }
 /* A page shorter than the window (Contact, on a big screen) would leave the footer partway up it.
    So a page with a footer is laid out as a column at least as tall as the window (100dvh: the
@@ -1660,10 +1708,10 @@ html.case-open::-webkit-scrollbar { display: none; }
 .name-art {
   /* traced with: --box 470,510,1560,700 --boost 0,105,1.8 (the M a little bolder)
      --kern 105,-10.5 --kern 169,-12.5 --kern 226,-8 --kern 802,-23 (M-I, I-C, C-H and I-G closed
-     up). The numbers are the drawing's width and height, its letter height (62.9) and how far it
+     up) --kern 507,-47.2 (the space between your names, 40% smaller). The numbers are the drawing's width and height, its letter height (62.9) and how far it
      hangs below the line */
-  --src: url("handwriting/name.svg?v=4");
-  --ar: 975.9 / 85.6;
+  --src: url("handwriting/name.svg?v=6");
+  --ar: 928.7 / 85.6;
   --hh: calc(85.6 / 62.9);
   --below: calc(13.6 / 62.9);
 }
