@@ -4,115 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Projects — Michael Ottiger</title>
-<!-- Sharing: what a link to this page shows when it's pasted into iMessage, Slack, LinkedIn, X and the
-     like (and the description is what a search engine shows). None of it appears on the page itself.
-     The picture is 1200 x 630, in share/. SITE-ADDRESS: once the site is published, replace it with its
-     address on every page (e.g. https://skenchjesus.github.io/personal-website): apps need the
-     picture's full address, not just its path. -->
-<meta name="description" content="Nibble, Orangeball and Moldable Objects: projects by Michael Ottiger.">
-<meta property="og:site_name" content="Michael Ottiger">
-<meta property="og:type" content="website">
-<meta property="og:title" content="Projects — Michael Ottiger">
-<meta property="og:description" content="Nibble, Orangeball and Moldable Objects: projects by Michael Ottiger.">
-<meta property="og:url" content="https://SITE-ADDRESS/projects.html">
-<meta property="og:image" content="https://SITE-ADDRESS/share/site.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Michael Ottiger, handwritten, above an ink blob">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="favicon.ico?v=10" sizes="48x48">
-<link rel="icon" type="image/svg+xml" href="favicon.svg?v=10">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=9">
-<link rel="stylesheet" href="style.css?v=20261489">
-<script>try{localStorage.removeItem("theme");var t=sessionStorage.getItem("theme")}catch(e){}if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
+<!-- The projects are the home page now (index.html). This page only sends old links there: straight
+     away (0 seconds), and with replace(), which leaves nothing in the history for Back to get stuck on. -->
+<script>location.replace("index.html")</script>
+<meta http-equiv="refresh" content="0; url=index.html">
+<link rel="canonical" href="index.html">
+<meta name="robots" content="noindex">
 </head>
 <body>
-
-<div class="page">
-  <a class="masthead" href="index.html" aria-label="Michael Ottiger"><span class="name-art"></span></a>
-
-  <main>
-    <!-- (the page's title, for screen readers and search engines only: on screen the list speaks for itself) -->
-    <h1 class="visually-hidden">Projects</h1>
-
-    <!-- The projects. Each one is a single item in the list, and the item holds all of it, the way
-         the project introduces itself at the top of its own page:
-           .pi-visual   its picture (aria-hidden: decoration, so a screen reader skips it)
-           .pi-link     the link: number, name, year, and the kind of work
-           .pi-sum      one line about it
-           .pi-facts    your role, and the tools
-         On a phone or a touch screen each is a card. With a mouse on a wider screen the list shows
-         just the names, and a preview beside it shows the rest (script.js builds the preview from
-         these same items, so there's nothing else to add). To add a project, copy an item.
-         The ids let a link land on a project here (projects.html#orangeball). -->
-    <section class="block index-split">
-      <div class="index-list">
-        <ol class="project-index">
-          <li id="nibble">
-            <div class="pi-visual" aria-hidden="true">
-              <div class="pv-watch">
-                <div class="pv-band"></div>
-                <div class="pv-body"><div class="pv-screen">its screens<br>go here</div><i class="pv-crown"></i></div>
-                <div class="pv-band"></div>
-              </div>
-            </div>
-            <a class="pi-link" href="nibble.html">
-              <span class="pi-num" aria-hidden="true">01</span>
-              <span class="pi-name">Nibble</span>
-              <span class="pi-year">2026</span>
-              <span class="pi-kind">Design &amp; development</span>
-            </a>
-            <p class="pi-sum">Apple Watch app built with Swift and SwiftUI. Replace with one line on what it does.</p>
-            <dl class="pi-facts">
-              <div><dt>Role</dt><dd>Design and development</dd></div>
-              <div><dt>Tools</dt><dd><ul class="pebbles small"><li>Swift</li><li>SwiftUI</li><li>watchOS</li></ul></dd></div>
-            </dl>
-          </li>
-          <li id="orangeball">
-            <div class="pi-visual" aria-hidden="true">
-              <div class="pv-pile">
-                <img src="images/orangeball/dpoy-ranked/cover.jpg" alt="" loading="lazy" decoding="async">
-                <img src="images/orangeball/knicks-sixers/cover.jpg" alt="" loading="lazy" decoding="async">
-                <img src="images/orangeball/mip-ranked/cover.jpg" alt="" loading="lazy" decoding="async">
-                <img src="images/orangeball/harden-hall-of-famer/cover.jpg" alt="" loading="lazy" decoding="async">
-                <img src="images/orangeball/built-to-survive/cover.jpg" alt="" loading="lazy" decoding="async">
-              </div>
-            </div>
-            <a class="pi-link" href="orangeball.html">
-              <span class="pi-num" aria-hidden="true">02</span>
-              <span class="pi-name">Orangeball</span>
-              <span class="pi-year">2026</span>
-              <span class="pi-kind">Graphic design &amp; data analysis</span>
-            </a>
-            <p class="pi-sum">NBA statistical analysis, presented through editorial design.</p>
-            <dl class="pi-facts">
-              <div><dt>Role</dt><dd>Research, design, analysis, social media management</dd></div>
-              <div><dt>Tools</dt><dd><ul class="pebbles small"><li>Illustrator</li><li>Photoshop</li><li>RStudio</li><li>Claude Code</li><li>My big brain</li></ul></dd></div>
-            </dl>
-          </li>
-          <li id="moldable-objects">
-            <div class="pi-visual pv-shots" aria-hidden="true">
-              <span>photo</span><span>photo</span><span>photo</span>
-            </div>
-            <a class="pi-link" href="moldable-objects.html">
-              <span class="pi-num" aria-hidden="true">03</span>
-              <span class="pi-name">Moldable Objects</span>
-              <span class="pi-year">2026</span>
-              <span class="pi-kind">Your role</span>
-            </a>
-            <p class="pi-sum">Placeholder description of the project and what you did.</p>
-            <dl class="pi-facts">
-              <div><dt>Role</dt><dd>Your role</dd></div>
-              <div><dt>Tools</dt><dd><ul class="pebbles small"><li>Tool</li><li>Tool</li></ul></dd></div>
-            </dl>
-          </li>
-        </ol>
-      </div>
-    </section>
-  </main>
-</div>
-
-<footer class="site-footer"><p class="now" data-now></p><span class="sign" aria-hidden="true"></span>&copy; <span data-year></span> Michael Ottiger</footer>
-<script src="script.js?v=20261489"></script>
+<p><a href="index.html">Projects</a></p>
 </body>
 </html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- The home page as it was on dec 3 (commit 42f27b2), kept for the lab. Only these two lines are new. -->
+<meta name="robots" content="noindex">
+<script src="../window.js?v=1"></script>
+<title>Michael Ottiger</title>
+<meta name="description" content="Portfolio of Michael Ottiger.">
+<link rel="stylesheet" href="style.css?v=20261305">
+<script>try{localStorage.removeItem("theme");sessionStorage.removeItem("theme")}catch(e){}if(matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
+<script>try{if(/[?&]intro\b/.test(location.search)||(!sessionStorage.getItem("introSeen")&&!matchMedia("(prefers-reduced-motion: reduce)").matches))document.documentElement.classList.add("intro-pending")}catch(e){}</script>
+</head>
+<body class="landing">
+
+<header class="landing-banner">
+  <!-- just your name here, not a link: you're already home (every other page links it back here) -->
+  <h1 class="landing-name"><span class="name-link" role="img" aria-label="Michael Ottiger"><span class="name-art"></span></span></h1>
+</header>
+
+<main class="landing-main">
+  <!-- script.js places the orb (the site menu) in this slot -->
+  <span class="orb-slot"></span>
+</main>
+
+<p class="now" data-now></p>
+
+<script src="script.js?v=20261305"></script>
+</body>
+</html>

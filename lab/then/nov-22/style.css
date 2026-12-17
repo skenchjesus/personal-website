@@ -1,0 +1,709 @@
+/* Quiet, airy, flat.
+   Small type, one narrow column, generous space, no borders.
+   Black + white; the single orange thing on screen is the orb. */
+
+/* Light mode: black ink on white. Dark mode (below): white ink on black. */
+:root {
+  --bg: #ffffff;
+  --fg: #111111;
+  --muted: #707070; /* 5:1 on white, readable at small sizes */
+  --accent: #0a0a0c;     /* the ink: the color of the orb, cells and drops */
+  --on-ink: #ffffff;     /* text that sits on the ink (the menu labels) */
+  --photo-bg: #f4f4f4;   /* photo placeholders */
+  --photo-fg: #b0b0b0;
+  --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --ease: cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  /* the expanded project panel: its distance from the screen edges (script.js reads these) */
+  --panel-pad: 16px;
+  --panel-top: 80px;
+  --panel-bottom: 56px;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0a0a0c;
+  --fg: #ecebe7;
+  --muted: #8a8a90;
+  --accent: #f1efe9;
+  --on-ink: #0a0a0c;
+  --photo-bg: #151518;
+  --photo-fg: #55555c;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; background: var(--bg); }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.8;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.35s, color 0.35s;
+}
+
+a { color: inherit; }
+:focus-visible { outline: 1px solid var(--fg); outline-offset: 4px; border-radius: 4px; }
+
+/* ---------- Column ---------- */
+.page {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+/* ---------- Masthead ---------- */
+.masthead {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-top: 1.675rem; /* was 2.5rem: 33% less, matching the landing page */
+  text-decoration: none;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+}
+
+/* Logo: 2x2 blocks, one hollow */
+.mark {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  width: 16px;
+  height: 16px;
+}
+.mark i { background: var(--fg); display: block; }
+.mark i:nth-child(3) { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg); }
+.masthead:hover .mark { animation: mark-turn 0.6s var(--ease); }
+@keyframes mark-turn { to { transform: rotate(90deg); } }
+
+/* ---------- Content ---------- */
+main { padding: 7rem 0 10rem; }
+
+.block + .block { margin-top: 6rem; }
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.4;
+}
+
+p { margin: 0 0 1.25rem; max-width: 46ch; }
+.muted { color: var(--muted); }
+
+.label {
+  display: block;
+  margin-bottom: 1.25rem;
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Status: tiny pulsing dot */
+.status { display: flex; align-items: center; gap: 0.6rem; }
+.dot {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--fg);
+  animation: breathe 3s ease-in-out infinite;
+}
+@keyframes breathe { 50% { transform: scale(0.5); opacity: 0.4; } }
+
+/* ---------- Quiet links ---------- */
+.link-list { list-style: none; margin: 0; padding: 0; }
+.link-list li + li { margin-top: 1.1rem; }
+
+.quiet {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  text-decoration: none;
+  transition: opacity 0.25s, transform 0.4s var(--ease);
+}
+.quiet .arrow { color: var(--muted); transition: transform 0.4s var(--ease); }
+.link-list:hover .quiet { opacity: 0.35; }
+.link-list .quiet:hover { opacity: 1; transform: translateX(4px); }
+.quiet:hover .arrow { transform: translate(3px, -3px); }
+
+/* ---------- Photos ---------- */
+.photo {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  position: relative;
+  background: var(--photo-bg);
+  color: var(--photo-fg);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  overflow: hidden;
+}
+.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo.portrait { aspect-ratio: 4 / 5; max-width: 300px; }
+.photo.wide { aspect-ratio: 3 / 2; }
+.photo.square { aspect-ratio: 1; }
+
+/* ---------- Project list ---------- */
+.project {
+  display: block;
+  text-decoration: none;
+  transition: opacity 0.3s;
+}
+.project + .project { margin-top: 6rem; }
+.project { scroll-margin-top: 4rem; }
+.projects:hover .project { opacity: 0.35; }
+.projects .project:hover { opacity: 1; }
+
+.project .meta { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.project .photo { margin: 1.5rem 0 0; transition: transform 0.6s var(--ease); }
+.project:hover .photo { transform: scale(1.015); }
+
+/* ---------- Gallery ---------- */
+.gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+
+/* ---------- Footer ---------- */
+.site-footer {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0 1.5rem 3rem;
+  font-size: 0.65rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* =========================================================
+   THE ORB: a living cell. Tap it and the pages bud off like
+   cells dividing, drifting out to sit evenly around it.
+   ========================================================= */
+.orb-wrap {
+  position: fixed;
+  z-index: 50;
+  width: 56px;
+  height: 56px;
+}
+
+/* Six anchors */
+.orb-wrap[data-pos="top-left"]      { top: 24px;    left: 24px; }
+.orb-wrap[data-pos="top-right"]     { top: 24px;    right: 24px; }
+.orb-wrap[data-pos="bottom-left"]   { bottom: 24px; left: 24px; }
+.orb-wrap[data-pos="bottom-right"]  { bottom: 24px; right: 24px; }
+.orb-wrap[data-pos="top-center"]    { top: 24px;    left: 0; right: 0; margin: 0 auto; }
+.orb-wrap[data-pos="bottom-center"] { bottom: 24px; left: 0; right: 0; margin: 0 auto; }
+
+/* The button is just the hit target. It sits above the ink. */
+.orb {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.orb-wrap.is-dragging .orb { cursor: grabbing; }
+.orb-wrap.is-inline .orb { cursor: pointer; }
+
+/* A square canvas centered on the orb, big enough for the whole ring.
+   Everything inside is positioned from its center (50% / 50%). It never
+   catches clicks (only the labels do, once open). */
+.menu-box {
+  position: absolute;
+  left: 28px;   /* the orb's center: a zero-size anchor, so it can't stretch the page sideways */
+  top: 28px;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+/* The ink is drawn on one WebGL canvas that covers the whole screen, behind the
+   menu text and above the page. It never catches clicks. (script.js sizes it.) */
+.ink-field {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 49; /* just under the orb and its labels (50) */
+  pointer-events: none;
+}
+
+/* Crisp labels on top of the cells */
+.labels { visibility: hidden; transition: visibility 0s linear 0.7s; }
+.orb-wrap.is-open .labels { visibility: visible; transition-delay: 0s; }
+
+.labels li {
+  position: absolute;
+  left: -42px; /* centered on the anchor, then moved out to its spot */
+  top: -42px;
+  width: 84px;
+  height: 84px;
+  transform: translate(var(--x), var(--y));
+}
+
+.labels a {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0 0.55rem;
+  border-radius: 50%;
+  text-align: center;
+  line-height: 1.2;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--on-ink);
+  text-decoration: none;
+  opacity: 0;
+  transform: scale(0.8);
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.orb-wrap.is-open .labels a {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  /* wait until the cell has mostly separated, then fade in */
+  transition:
+    opacity 0.4s calc(var(--i) * 90ms + 550ms),
+    transform 0.6s var(--ease) calc(var(--i) * 90ms + 550ms);
+}
+.labels a[aria-current="page"] { font-weight: 700; }
+/* The orbs can be dragged (onto the main orb) as well as tapped */
+.labels a {
+  cursor: grab;
+  touch-action: none;           /* so a finger drags the orb instead of scrolling the page */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;  /* no iOS link preview on long-press */
+}
+.orb-wrap.is-carrying .labels a { cursor: grabbing; }
+
+/* ---------- Project details: a hint, then the docked project ---------- */
+/* A zero-size anchor at the orb's center, like .menu-box; the hint and the
+   card are placed from it. data-v: opens below or above. data-h: left / center / right. */
+.orb-detail {
+  position: absolute;
+  left: 28px;
+  top: 28px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.orb-hint,
+.detail-card {
+  position: absolute;
+  margin: 0;
+  width: 17.5rem;
+  max-width: calc(100vw - 3rem);
+}
+/* the card gets a page-colored backing so it stays readable over photos */
+.detail-card {
+  box-sizing: border-box;
+  padding: 0.9rem 1rem;
+  background: var(--bg);
+  border-radius: 14px;
+}
+/* horizontal: line up with the orb's own edge so nothing runs off the screen */
+.orb-detail[data-h="center"] .orb-hint,
+.orb-detail[data-h="center"] .detail-card { left: 0; translate: -50% 0; text-align: center; }
+.orb-detail[data-h="left"] .orb-hint,
+.orb-detail[data-h="left"] .detail-card { left: -44px; text-align: left; }
+.orb-detail[data-h="right"] .orb-hint,
+.orb-detail[data-h="right"] .detail-card { right: -44px; text-align: right; }
+/* vertical: the card sits just beside the orb, the hint beyond the ring of projects */
+.orb-detail[data-v="below"] .detail-card { top: 46px; }
+.orb-detail[data-v="below"] .orb-hint    { top: 198px; }
+.orb-detail[data-v="above"] .detail-card { bottom: 46px; }
+.orb-detail[data-v="above"] .orb-hint    { bottom: 198px; }
+
+.orb-hint {
+  width: max-content; /* one line when it fits; it wraps only on a narrow phone */
+  text-wrap: balance;  /* (and then into two even lines, never one word left on its own) */
+  font-size: 0.65rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+/* script.js decides when a hint fits (see syncHint); the first one waits for the orbs to come out */
+.orb-wrap.hint-on .orb-hint { opacity: 1; }
+.orb-wrap.hint-on.hint-wait .orb-hint { transition-delay: 1.4s; }
+
+.detail-card {
+  opacity: 0;
+  translate: 0 6px;
+  pointer-events: none;
+  transition: opacity 0.3s, translate 0.5s var(--ease);
+}
+.orb-detail[data-h="center"] .detail-card { translate: -50% 6px; }
+.orb-detail[data-v="above"] .detail-card { translate: 0 -6px; }
+.orb-detail[data-h="center"][data-v="above"] .detail-card { translate: -50% -6px; }
+.orb-wrap.is-docked .detail-card {
+  opacity: 1;
+  pointer-events: auto;
+  translate: 0 0;
+  transition-delay: 0.25s;
+}
+.orb-wrap.is-docked .orb-detail[data-h="center"] .detail-card { translate: -50% 0; }
+
+.d-title { margin: 0 0 0.25rem; font-size: 0.95rem; font-weight: 700; letter-spacing: -0.01em; }
+.d-meta {
+  margin: 0 0 0.6rem;
+  font-size: 0.65rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.d-sum { margin: 0 0 0.7rem; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
+.d-link {
+  font-size: 0.85rem;
+  color: var(--fg);
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+  padding-bottom: 1px;
+}
+.d-link:hover { color: var(--accent); }
+
+/* ---------- Expanded project panel ----------
+   The ink rectangle is drawn by the shader. These rules move the card onto its
+   bottom edge and turn its text to the on-ink color. */
+.orb-panel {
+  position: fixed;
+  left: var(--panel-pad);
+  right: var(--panel-pad);
+  top: var(--panel-top);
+  bottom: var(--panel-bottom);
+  border-radius: 24px;
+  pointer-events: none;
+  cursor: pointer;
+}
+/* the panel catches the click now (but not in the first moments: see is-settling in script.js) */
+.orb-wrap.is-expanded:not(.is-settling) .orb-panel { pointer-events: auto; }
+.orb-wrap.is-expanded:not(.is-settling) .orb { pointer-events: none; }
+
+/* the text hands over to the on-ink color while the panel is covering it */
+.d-title, .d-meta, .d-sum, .d-link { transition: color 0.35s ease 0.3s; }
+.orb-wrap.is-expanded .d-title,
+.orb-wrap.is-expanded .d-link { color: var(--on-ink); }
+.orb-wrap.is-expanded .d-meta,
+.orb-wrap.is-expanded .d-sum { color: var(--on-ink); opacity: 0.62; }
+.orb-wrap.is-expanded .d-link:hover { opacity: 0.7; }
+
+/* (the long selector beats the placement rules for every orb position) */
+.orb-wrap.is-expanded .orb-detail[data-h][data-v] .detail-card {
+  position: fixed;
+  top: auto;
+  right: calc(var(--panel-pad) + 1.75rem);
+  bottom: calc(var(--panel-bottom) + 1.6rem);
+  left: calc(var(--panel-pad) + 1.75rem);
+  width: auto;
+  max-width: none;
+  padding: 0;
+  background: none;
+  translate: none;
+  text-align: left;
+  opacity: 1;
+  pointer-events: auto;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 26rem) minmax(0, 1fr);
+  grid-template-areas: "title sum link" "meta sum link";
+  align-items: end;
+  column-gap: 2rem;
+  transition: none;
+}
+.orb-wrap.is-expanded .d-title { grid-area: title; margin: 0; font-size: 1.4rem; }
+.orb-wrap.is-expanded .d-meta  { grid-area: meta; margin: 0.35rem 0 0; }
+.orb-wrap.is-expanded .d-sum   { grid-area: sum; margin: 0; font-size: 0.95rem; }
+.orb-wrap.is-expanded .d-link  { grid-area: link; justify-self: end; align-self: end; font-size: 0.95rem; }
+
+.orb-wrap.is-settling.is-expanded .orb-detail[data-h][data-v] .detail-card { pointer-events: none; }
+
+/* while the card is sliding (script.js), only the color hand-over is animated by CSS */
+.detail-card.flip { transition: background-color 0.3s; background-color: transparent; }
+
+@media (max-width: 720px) {
+  .orb-wrap.is-expanded .orb-detail[data-h][data-v] .detail-card {
+    grid-template-columns: 1fr;
+    grid-template-areas: "title" "meta" "sum" "link";
+    row-gap: 0.4rem;
+  }
+  .orb-wrap.is-expanded .d-sum  { margin-top: 0.6rem; }
+  .orb-wrap.is-expanded .d-link { justify-self: start; margin-top: 0.8rem; }
+}
+
+
+/* ---------- Landing page: just the orb and the name ---------- */
+.landing-main {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 2rem 1.5rem;
+}
+
+/* Name sits in a banner across the top, centered */
+.landing-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 1.675rem 1.5rem 0; /* was 2.5rem: 33% less space above the name */
+  text-align: left;
+}
+
+.landing-name {
+  margin: 0;
+  font-size: 1.0125rem; /* 25% smaller than the old 1.35rem */
+  text-transform: lowercase;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  animation: rise 1s var(--ease) both;
+}
+
+.orb-slot { display: block; width: 56px; height: 56px; flex: none; }
+
+/* When the orb lives in the slot it stops being fixed and sits inline.
+   (Three-part selector so it beats the [data-pos] anchor rules.) */
+.orb-wrap.is-inline[data-pos] {
+  position: relative;
+  inset: auto;
+  margin: 0;
+}
+.orb-wrap.is-inline .orb { cursor: pointer; }
+
+
+/* ---------- Project card hover ink ---------- */
+.card-ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+  pointer-events: none;
+}
+.card-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--on-ink);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- "Now" line ---------- */
+.now {
+  font-variant-numeric: tabular-nums; /* digits keep one width so the seconds do not jiggle */ 
+  margin: 0 0 0.6rem;
+  font-size: 0.65rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  max-width: none;
+  color: var(--muted);
+}
+.now-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 0.6rem;
+  border-radius: 50%;
+  background: var(--fg);
+  vertical-align: middle;
+  animation: breathe 3s ease-in-out infinite;
+}
+.landing .now {
+  position: fixed;
+  top: 1.75rem;
+  right: 5.6rem; /* just left of the logo */
+  margin: 0;
+  text-align: right;
+  z-index: 1;
+}
+/* on a narrow screen there's no room beside your name: the clock moves to the bottom-right
+   corner, level with the dark/light toggle in the bottom-left */
+@media (max-width: 720px) {
+  .landing .now { top: auto; bottom: 1.25rem; right: 1.5rem; }
+}
+
+/* ---------- Name menu: the pages sit permanently beside your name ---------- */
+.name-row { display: flex; align-items: center; gap: 1.25rem; }
+.name-row.on-page { margin-top: 1.675rem; }
+.name-row.on-page .masthead { margin-top: 0; }
+.masthead { font-family: inherit; }
+
+/* Your name is the way home on every page; hovering it grows it 10% from its center */
+.name-link { display: inline-block; color: inherit; text-decoration: none; }
+.name-link,
+.masthead { transform-origin: center; transition: transform 0.35s var(--ease); }
+@media (hover: hover) {
+  .name-link:hover,
+  .masthead:hover { transform: scale(1.1); }
+}
+
+.name-menu ul {
+  display: flex;
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: nowrap;
+}
+.name-menu a {
+  font-weight: 700;
+  font-size: 0.65rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--muted);
+  transition: color 0.2s;
+}
+.name-menu a:hover { color: var(--fg); }
+.name-menu a[aria-current="page"] { color: var(--fg); } /* the current page is the brighter one */
+
+/* on narrow screens the links drop onto their own line under the name */
+@media (max-width: 560px) {
+  .name-row { flex-wrap: wrap; gap: 0.35rem 1.25rem; }
+  .name-menu { flex-basis: 100%; }
+}
+
+/* ---------- Logo (top-right corner, links home) ----------
+   The logo image is used as a mask, so the shape takes the page's text color
+   and flips automatically in dark mode. (logo.png is the same file.) */
+.site-logo {
+  position: fixed;
+  top: 1.6rem;
+  right: 1.5rem;
+  z-index: 60;
+  width: 2.85rem;   /* the logo is 2.18 times wider than tall */
+  height: 1.31rem;
+  background: var(--fg);
+  -webkit-mask: url("data:image/png;base64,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") center / contain no-repeat;
+  mask: url("data:image/png;base64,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") center / contain no-repeat;
+  transition: background-color 0.35s, opacity 0.2s, transform 0.5s var(--ease);
+}
+.site-logo:hover { opacity: 0.7; transform: rotate(-3deg) scale(1.05); }
+
+/* ---------- Light / dark toggle ---------- */
+.theme-toggle {
+  position: fixed;
+  bottom: 1.05rem;
+  left: 1.5rem;
+  z-index: 60;
+  padding: 0.2rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.65rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.theme-toggle:hover { color: var(--fg); }
+
+/* ---------- Landing intro: the letters of the name bleed in like ink ---------- */
+.landing-name .ch { display: inline-block; }
+.intro-pending .landing-name .ch { opacity: 0; }
+.intro-play .landing-name .ch {
+  animation: ink-in 0.85s cubic-bezier(0.2, 0.9, 0.3, 1.05) both;
+  animation-delay: calc(1s + var(--ci) * 0.05s);
+}
+.intro-pending .name-menu li { opacity: 0; }
+.intro-play .name-menu li { animation: rise 0.8s var(--ease) both; animation-delay: calc(2.1s + var(--i) * 0.1s); }
+@keyframes ink-in {
+  from { opacity: 0; filter: blur(7px); transform: translateY(8px) scale(1.5); }
+  55%  { opacity: 1; }
+  to   { opacity: 1; filter: blur(0); transform: none; }
+}
+
+
+/* The project names are carved out of the ink by the shader, so the text on
+   top is made see-through (it stays for clicking, keyboard focus and screen readers). */
+.ink-labels .labels a { color: transparent; }
+
+/* ---------- Load-in ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.block { animation: rise 0.9s var(--ease) both; }
+.block:nth-child(2) { animation-delay: 0.1s; }
+.block:nth-child(3) { animation-delay: 0.2s; }
+.block:nth-child(4) { animation-delay: 0.3s; }
+
+@media (max-width: 520px) {
+  .gallery { gap: 1rem; }
+  main { padding-top: 5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: 0.01s !important; }
+}
+
+/* ---------- Cursor: a tiny ink blob instead of the arrow (mouse and trackpad only) ----------
+   It's white with "difference" blending, so it shows up as black on the paper and as white on
+   the ink (and the other way round in dark mode). script.js moves it and stretches it. */
+.has-blob,
+.has-blob * { cursor: none !important; }
+.cursor-blob {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10000;
+  pointer-events: none;
+  mix-blend-mode: difference;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.cursor-blob.on { opacity: 1; }
+.cursor-blob i {
+  position: absolute;
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  background: #fff;
+  border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%;
+  animation: blob-morph 7s ease-in-out infinite;
+  transition: width 0.3s var(--ease), height 0.3s var(--ease), margin 0.3s var(--ease), scale 0.15s;
+}
+/* over anything clickable it swells a little, and it squishes while pressed */
+.cursor-blob.over-link i { width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; }
+.cursor-blob.down i { scale: 0.7; }
+@keyframes blob-morph {
+  0%, 100% { border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%; }
+  33%      { border-radius: 44% 56% 58% 42% / 56% 44% 56% 44%; }
+  66%      { border-radius: 57% 43% 47% 53% / 44% 53% 47% 56%; }
+}
+
+/* ---------- Text morph (your name, the hint): see TextMorph in script.js ---------- */
+.name-morph { position: relative; display: inline-block; white-space: nowrap; }
+.tm-canvas { position: absolute; pointer-events: none; }

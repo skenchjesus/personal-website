@@ -113,12 +113,12 @@ a { color: inherit; }
 }
 
 /* ---------- The frame ----------
-   One frame for every page: 720px wide, centred, so the About page, the list of projects and a
-   project's own page all start on the same line on the left and end on the same line on the right,
+   One frame for every page: 720px wide, centred, so the About page and a
+   project's own page start on the same line on the left and end on the same line on the right,
    and nothing jumps sideways as you go from one to the next. (A few things break out of it on
    purpose: a project's panel, which fills the window, and Orangeball's table of posts.)
    The rule: the frame never reaches in under your name or the page links in the header. --room is
-   the width between them, measured by script.js (bannerClearance); until it has measured, or on a
+   the width between them, measured by shared.js (bannerClearance); until it has measured, or on a
    narrow screen where the header tucks away while you read, it's the whole page less its edges.
    (The max-width counts the 1.5rem of padding on each side, so the content gets --frame at most.) */
 :root { --room: calc(100vw - 3rem); --frame: min(720px, var(--room)); }
@@ -239,230 +239,6 @@ p { margin: 0 0 1.25rem; max-width: 34em; }
 .photo.wide { aspect-ratio: 3 / 2; }
 .photo.square { aspect-ratio: 1; }
 
-/* ---------- Project index (the projects page) ----------
-   Every project is one item in the list, and the item holds all of it, the way the project
-   introduces itself at the top of its own page: its picture (.pi-visual), the link with its number,
-   name, year and the kind of work, one line about it (.pi-sum), and the facts (.pi-facts: your role
-   and the tools).
-   On a phone or a touch screen each one is a card: the picture, then the words, and a tap anywhere
-   on it opens the project. With a mouse on a wider screen the list sits beside a preview instead
-   (see "The index beside a preview", below): the list shows just the names, and the preview shows
-   the rest, for whichever one you're pointing at. */
-.project-index { list-style: none; margin: 0; padding: 0; }
-.project-index > li { position: relative; scroll-margin-top: 4rem; transition: opacity 0.25s; }
-.project-index > li + li { margin-top: 3.25rem; }
-.pi-link {
-  display: grid;
-  grid-template-columns: 2.25rem 1fr auto;
-  align-items: baseline; /* (the number, the name and the year sit on one line) */
-  text-decoration: none;
-}
-/* (the link stretched over its whole card: an empty box, laid over the card, that's part of the link,
-   so a tap on the picture or the words opens the project too) */
-.pi-link::after { content: ""; position: absolute; inset: 0; }
-.pi-num, .pi-year, .pi-kind {
-  font-family: var(--font-ui);
-  font-size: var(--caps);
-  letter-spacing: var(--track);
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.pi-name { font-size: 0.9rem; font-weight: 600; letter-spacing: -0.005em; line-height: 1.4; }
-.pi-kind { grid-column: 2 / -1; margin-top: 0.15rem; line-height: 1.6; text-wrap: balance; } /* (under the name) */
-/* (balance: when a long one has to go onto two lines, the browser breaks it into two lines of about
-   the same length, "graphic design / & data analysis", not one long line and a word left over) */
-
-.pi-visual {
-  position: relative;
-  display: grid;
-  aspect-ratio: 4 / 3;
-  margin-bottom: 1rem;
-  border-radius: var(--r-lg);
-  background: var(--photo-bg);
-  overflow: hidden;
-}
-.pi-sum, .pi-facts { margin-left: 2.25rem; } /* (lined up with the name) */
-.pi-sum { margin-top: 0.6rem; margin-bottom: 0; color: var(--muted); line-height: 1.6; }
-.pi-facts { display: grid; gap: 0.75rem; margin-top: 1rem; margin-bottom: 0; }
-.pi-facts dt {
-  margin: 0 0 0.25rem;
-  font-family: var(--font-ui);
-  font-size: var(--caps);
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: var(--track);
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.pi-facts dd { margin: 0; font-size: 0.81rem; line-height: 1.4; }
-.pi-facts .pebbles.small { margin: 0.3rem 0 0; }
-
-/* (the others fade only while one is pointed at or tabbed to, not when the pointer is in the gaps) */
-.project-index:has(.pi-link:focus-visible) > li:not(:has(.pi-link:focus-visible)) { opacity: 0.35; }
-@media (hover: hover) {
-  .project-index:has(> li:hover) > li:not(:hover) { opacity: 0.35; }
-}
-
-/* The pictures, until there are real ones. (aria-hidden on them: they're decoration, so a screen
-   reader goes straight to the words.) */
-/* Orangeball: a few of its covers, piled up in a square in the middle */
-.pv-pile { position: relative; height: 100%; aspect-ratio: 1; max-width: 100%; justify-self: center; }
-.pv-pile img {
-  position: absolute;
-  height: 44%;
-  aspect-ratio: 4 / 5;
-  object-fit: cover;
-  border-radius: 4px;
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.2);
-  -webkit-user-drag: none;
-}
-.pv-pile img:nth-child(1) { left: 6%;  top: 6%;  rotate: -8deg; }
-.pv-pile img:nth-child(2) { left: 59%; top: 4%;  rotate: 6deg; }
-.pv-pile img:nth-child(3) { left: 5%;  top: 50%; rotate: 5deg; }
-.pv-pile img:nth-child(4) { left: 60%; top: 49%; rotate: -5deg; }
-.pv-pile img:nth-child(5) { left: 28%; top: 22%; height: 56%; rotate: -2deg; }
-/* Nibble: a drawing of the watch */
-.pv-watch { position: absolute; left: 50%; top: 50%; translate: -50% -50%; height: 84%; aspect-ratio: 0.6; display: flex; flex-direction: column; align-items: center; }
-.pv-band { flex: 1; width: 72%; background: color-mix(in srgb, var(--fg) 10%, var(--photo-bg)); border-radius: 12px; }
-.pv-body { position: relative; width: 100%; aspect-ratio: 0.84; padding: 8%; background: var(--fg); border-radius: 30% / 26%; }
-.pv-screen {
-  display: grid;
-  place-items: center;
-  height: 100%;
-  background: #000;
-  color: #77777d;
-  border-radius: 24% / 20%;
-  font-family: var(--font-ui);
-  font-size: var(--caps);
-  letter-spacing: var(--track);
-  text-transform: uppercase;
-  text-align: center;
-  line-height: 1.5;
-}
-.pv-crown { position: absolute; right: -6%; top: 26%; width: 6%; height: 17%; background: var(--fg); border-radius: 3px; }
-/* Moldable Objects: spaces for its photos */
-.pv-shots { grid-template-columns: 1fr 1fr; grid-template-rows: 1.4fr 1fr; gap: 8px; padding: 12px; }
-.pv-shots > span {
-  display: grid;
-  place-items: center;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--fg) 6%, var(--photo-bg));
-  color: var(--photo-fg);
-  font-family: var(--font-ui);
-  font-size: var(--caps);
-  letter-spacing: var(--track);
-  text-transform: uppercase;
-}
-.pv-shots > span:first-child { grid-column: 1 / -1; }
-
-/* ---------- The index beside a preview ----------
-   With a mouse, on anything wider than a phone. The list on the left shows just the names; on the
-   right, a preview of whichever project you last pointed at or tabbed to, made from that project's
-   own picture, line and facts (script.js: PROJECT PREVIEW builds it and adds .has-preview), with a
-   way in at the bottom. A little drop of ink takes the place of that project's number.
-   The list's box is exactly as tall as the preview, so the list never runs past the preview's top or
-   bottom edge: once there are more projects than fit, it scrolls inside its box, and fades out at
-   whichever edge has more to come. */
-.index-list { position: relative; } /* (the drop is placed inside the list, so it scrolls with it) */
-.index-preview, .index-mark { display: none; }
-
-/* (registered, so the fades can ease in and out: a plain custom property would just jump) */
-@property --fade-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@property --fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
-
-@media (min-width: 761px) and (hover: hover) {
-  .index-split.has-preview {
-    --wide: var(--frame); /* (the same frame as every page: see "The frame") */
-    width: var(--wide);
-    margin-inline: calc((100% - var(--wide)) / 2);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: clamp(1.75rem, 4vw, 3.5rem); /* (in the 720px frame: the list and the preview get the room) */
-  }
-  .has-preview .index-list {
-    align-self: stretch; /* as tall as the preview beside it... */
-    contain: size;       /* ...and never taller: "size" means its own content can't make it grow */
-    overflow: hidden auto; /* (across: nothing to see; down: it scrolls) */
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--fg) 25%, transparent) transparent;
-    /* The fades: the mask shows the list where it's black and hides it where it's transparent, and
-       it stays put while the list scrolls under it. Each fade is 0 tall until there's more that way. */
-    mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-end)), transparent);
-    transition: --fade-top 0.3s, --fade-end 0.3s;
-  }
-  .has-preview .index-list.more-above { --fade-top: 3rem; }
-  .has-preview .index-list.more-below { --fade-end: 3rem; }
-
-  /* In the list, just the names: the picture goes, and the line and the facts are kept for screen
-     readers only (the preview shows them on screen). No focus ring here: the drop and the dimming
-     already say which one you're on, and the ring would be cut off at the box's edges anyway. */
-  .has-preview .project-index > li + li { margin-top: 1.9rem; }
-  .has-preview .index-list .pi-visual { display: none; }
-  .has-preview .index-list :is(.pi-sum, .pi-facts) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .has-preview .pi-link { outline: none; }
-  .has-preview .pi-num { transition: opacity 0.3s; }
-  .has-preview .is-shown .pi-num { opacity: 0; }
-
-  .index-mark {
-    display: block;
-    position: absolute;
-    left: 1px;
-    top: 0;
-    width: 9px;
-    height: 9px;
-    background: var(--accent);
-    animation: blob-morph 7s ease-in-out infinite;
-    transition: translate 0.55s var(--ease);
-    pointer-events: none;
-  }
-
-  /* The preview: as tall as fits the window under the header, with room left at the bottom for the
-     corner orb. Each project's view sits in the same spot, one showing at a time: its picture takes
-     whatever room the words below it leave. */
-  .index-preview {
-    display: grid;
-    align-self: start;
-    height: clamp(24rem, 100svh - 15rem, 46rem);
-    text-decoration: none;
-    color: inherit;
-  }
-  .pv {
-    grid-area: 1 / 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    opacity: 0;
-    transition: opacity 0.45s ease;
-  }
-  .pv.is-on { opacity: 1; }
-  .pv .pi-visual { flex: 1; min-height: 0; aspect-ratio: auto; margin: 0; }
-  .pv .pi-sum, .pv .pi-facts { margin-left: 0; }
-  .pv .pi-sum { margin-top: 1.1rem; color: var(--fg); }
-  /* role and tools side by side when there's room for both (two columns of at least 9rem), one under
-     the other when there isn't, so the tool pills keep to one row in a narrower window. auto-fit makes
-     as many columns as fit, each at least 9rem wide and sharing what's left. */
-  .pv .pi-facts { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); column-gap: 1.5rem; }
-  .pv-go {
-    align-self: start;
-    margin-top: 1.1rem;
-    font-family: var(--font-ui);
-    font-size: 0.765rem;
-    border-bottom: 1px solid currentColor;
-    padding-bottom: 1px;
-    line-height: 1.3;
-    transition: color 0.2s;
-  }
-  .index-preview:hover .pv-go { color: var(--hot); }
-}
-
 /* ---------- Screenshots on a project's page ----------
    Each one is a photo in its own shape with a caption. As you scroll to it, it spreads in like a
    drop of ink: a small round drop that opens out into the rounded rectangle (script.js adds .in).
@@ -477,7 +253,7 @@ p { margin: 0 0 1.25rem; max-width: 34em; }
   .shot:hover .photo { scale: 1.015; }
 }
 /* The edge of a picture, one rule for the whole site: a picture lying flat gets a faint line, and one
-   that's loose or lifted (a turned print, the pile on the projects page, a picked-up post) gets a soft
+   that's loose or lifted (a turned print, a picked-up post) gets a soft
    shadow. Both say where it ends, and which one says whether it's fixed there.
    The line is drawn on top of the picture, just inside its edge, so it takes no room and follows its
    rounded corners. It's the text color, mostly see-through: grey on white, and in dark mode a
@@ -616,7 +392,7 @@ p { margin: 0 0 1.25rem; max-width: 34em; }
 
 /* Pictures run wider than the words, the way a magazine does it: the text keeps its reading width
    (the 720px column), and the screenshot pairs break out of it on bigger screens, up to 1080px,
-   centered under it. --case-wide (script.js: bannerClearance) is how wide they may go: never into
+   centered under it. --case-wide (shared.js: bannerClearance) is how wide they may go: never into
    the header's name or links, and only if they'd hang out at least 60px a side, far enough to read as
    meant (otherwise they line up with the text). How: the box is made wider than the column it sits
    in, and its left and right margins go negative by half the difference, so it hangs out evenly on
@@ -947,13 +723,13 @@ body:has(> .orb-wrap[data-pos^="top"]) .site-footer { padding-bottom: calc(24px 
   place-items: center;
   width: 100%;
   height: 100%;
-  padding: 0 0.55rem;
+  padding: 0;
   border-radius: 50%;
   text-align: center;
   line-height: 1.2;
-  font-size: var(--caps-lg);
+  font-size: var(--caps); /* (small enough for "Orangeball" to fit across the circle) */
   font-weight: 500;
-  letter-spacing: var(--track);
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--on-ink);
   text-decoration: none;
@@ -1414,7 +1190,7 @@ body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(
    It's always the same shape, 940 x 608 (smaller screens get a smaller copy), so the posts are
    always dealt the same way: three rows of seven, each post whole, none covering any part of another.
    On a phone they're dealt as a loose pile instead, bigger and overlapping a little.
-   (script.js deals them for the table's size: see scatter.) --pile-wide (script.js: bannerClearance)
+   (script.js deals them for the table's size: see scatter.) --pile-wide (shared.js: bannerClearance)
    is how wide it may go. Unlike the picture pairs it doesn't stay clear of your name and the links,
    or on a laptop it would be squeezed to the column's width: the header tucks away instead while the
    pile passes under it (headerOnScroll). A phone gets a tall table of its own. */
@@ -1548,7 +1324,7 @@ html.case-open::-webkit-scrollbar { display: none; }
   max-width: none;
   color: var(--muted);
 }
-/* The light/dark switch: a dot of ink in the bottom-left, no words (script.js: "Light / dark mode").
+/* The light/dark switch: a dot of ink in the bottom-left, no words (shared.js: "Light / dark mode").
    It's as tall as the clock's capitals (0.72em of its font size, so it grows and shrinks with the
    text) and sits on the clock's baseline: in a corner of its own on the home page, a word's space
    before the time on the other pages. The color is the clock's own (currentColor); pointed at, it
@@ -1591,7 +1367,7 @@ html.case-open::-webkit-scrollbar { display: none; }
   .theme-dot:hover { background: var(--next-mode); scale: 1.5; }
 }
 .theme-dot:active { scale: 0.85; }
-/* What the dot says when you point at it (script.js: themeSays), just to its right: "let there be
+/* What the dot says when you point at it (shared.js: themeSays), just to its right: "let there be
    light" or "let there be darkness", in the clock's own small capitals and in the color of the mode
    it promises (--next-mode, like the dot). On the pages with a footer that's where the time is, so
    .now-swap puts the two in one spot: a little grid with both in its only cell, on the same baseline,
@@ -1651,7 +1427,7 @@ html.case-open::-webkit-scrollbar { display: none; }
    "Text the ink can pass under") keeps it readable over whatever is there, so your name and the
    links come out white over the black panel, as they do over the ink. */
 .name-row.on-page { position: sticky; top: 0; }
-/* ...except on a phone, where script.js tucks it up out of sight while you scroll down to read
+/* ...except on a phone, where shared.js tucks it up out of sight while you scroll down to read
    (.is-tucked), and lets it slide back down when you scroll up. "translate" moves it without
    changing the page's layout, so nothing under it jumps. */
 .landing-banner,
@@ -1660,7 +1436,7 @@ html.case-open::-webkit-scrollbar { display: none; }
 .name-row.on-page.is-tucked { translate: 0 calc(-100% - 8px); }
 /* When it comes back partway down the page, a bar of the page's color comes with it (.is-on), so it
    doesn't sit on top of the words or pictures there. It's under the header (51) and the orbs' ink
-   (49), above the page; script.js sets its height to the header's. At the top of the page it fades
+   (49), above the page; shared.js sets its height to the header's. At the top of the page it fades
    away, and the header sits on the page as usual. */
 .head-bar {
   position: fixed;
@@ -1756,7 +1532,7 @@ html.case-open::-webkit-scrollbar { display: none; }
 /* the page you're on is in bold (the others are medium) */
 .name-menu a[aria-current="page"] { font-weight: 700; }
 
-/* ---------- Phone menu (script.js: PHONE MENU) ----------
+/* ---------- Phone menu (shared.js: PHONE MENU) ----------
    On a phone the row of links is swapped for the usual three-line button at the right of the
    header, and the links drop down from the top in a panel when it's tapped. On wider screens the
    button, the panel and its shade aren't there at all. */
@@ -2042,14 +1818,190 @@ html.case-open::-webkit-scrollbar { display: none; }
 /* coming: it grows in as it fades in */
 .cursor-title.is-on { opacity: 1; scale: 1; transition: opacity 0.18s, scale 0.3s var(--ease); }
 
-/* the slow wobble of the small blobs (the light/dark dot, the projects list's marker) */
+/* the slow wobble of the small blobs (the light/dark dot) */
 @keyframes blob-morph {
   0%, 100% { border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%; }
   33%      { border-radius: 44% 56% 58% 42% / 56% 44% 56% 44%; }
   66%      { border-radius: 57% 43% 47% 53% / 44% 53% 47% 56%; }
 }
 
-/* ---------- Text morph (the hint): see TextMorph in script.js ---------- */
+/* ---------- The lab (lab.html, lab.js) ----------
+   The drops are ink, drawn on the canvas behind the page like the home page's orbs. What's here is
+   what goes on top: an invisible button over each drop with its name under it, and the panel that
+   comes up once a drop has swollen open. lab.js sizes and moves the buttons. */
+.lab { overflow: hidden; } /* (one screen, nothing to scroll to) */
+.drop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  touch-action: none; /* (a finger on a drop drags it: it doesn't scroll or zoom the page) */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.35s;
+}
+.drop:focus-visible { outline: 2px solid var(--hot); outline-offset: 5px; }
+.drop span {
+  position: absolute;
+  top: calc(100% + 13px); /* (clear of the drop at its widest: it swells a little when you point at it) */
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  font-family: var(--font-ui);
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--muted);
+  transition: color 0.2s;
+}
+@media (hover: hover) { .drop:hover span { color: var(--fg); } }
+.lab-open .drop { opacity: 0; }
+/* (no WebGL: the drops and the panel are plain shapes) */
+.no-ink .lab-panel { background: var(--accent); }
+
+/* The panel has no background of its own: it sits exactly on the ink, so it's the ink's shape you see.
+   It fades in once the ink has arrived. Text on it takes --on-ink, the color that shows up on ink. */
+.lab-panel {
+  position: fixed;
+  inset: var(--panel-top) var(--panel-pad) var(--panel-bottom);
+  z-index: 52;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding: 1.35rem 1.5rem 1.25rem;
+  border-radius: var(--r-lg);
+  color: var(--on-ink);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.lab-panel.is-in { opacity: 1; pointer-events: auto; transition-duration: 0.45s; }
+.lab-head { display: flex; align-items: baseline; gap: 0.9rem; }
+.lab-head h2 { margin: 0; font-size: 0.9rem; font-weight: 600; letter-spacing: -0.005em; }
+.lab-head p { margin: 0; font-size: 0.81rem; opacity: 0.65; }
+.lab-btn {
+  position: relative;
+  padding: 0.4rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--font-ui);
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  cursor: pointer;
+  opacity: 0.65;
+  transition: opacity 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+.lab-btn::after { content: ""; position: absolute; inset: -8px -12px; } /* (a bigger target for a finger) */
+.lab-btn:hover,
+.lab-btn[aria-pressed="true"] { opacity: 1; }
+.lab-btn[aria-pressed="true"] { font-weight: 700; }
+.lab-btn:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 4px; }
+.lab-close { margin-left: auto; }
+/* the space for the experiment: all the height that's left (min-height: 0 lets it shrink to fit) */
+.lab-stage { position: relative; flex: 1; min-height: 0; border-radius: var(--r-sm); overflow: hidden; }
+.lab-row { display: flex; justify-content: center; gap: 1.75rem; }
+
+/* an old version of the site, in its frame */
+.lab-stage iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+.lab-stage iframe.is-in { opacity: 1; }
+
+/* a drawing used as a stencil over the text color. --tall is set by lab.js */
+.lab-art {
+  display: block;
+  background: currentColor;
+  -webkit-mask: var(--src) center / contain no-repeat;
+  mask: var(--src) center / contain no-repeat;
+}
+/* logos: in a row, each with its label on the same line however tall it is */
+.lab-marks {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  gap: 3rem clamp(1.5rem, 5vw, 4.5rem);
+}
+.lab-marks li { display: grid; grid-template-rows: clamp(55px, 7.7vw, 92px) auto; place-items: center; gap: 0.9rem; }
+.lab-marks .lab-art { height: clamp(var(--tall) * 0.6px, var(--tall) * 0.084vw, var(--tall) * 1px); }
+.lab-marks span { font-family: var(--font-ui); font-size: var(--caps); letter-spacing: var(--track); text-transform: uppercase; opacity: 0.65; }
+/* handwriting: each word is wiped in from left to right, like your name on the home page */
+.lab-words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1.1rem, 4vh, 2.2rem);
+  cursor: pointer;
+}
+.lab-words .lab-art {
+  max-width: 92%;
+  height: calc(var(--tall) * clamp(16px, 2.7vw, 27px));
+  animation: write-in 1.3s cubic-bezier(0.45, 0.05, 0.35, 1) calc(0.25s + var(--i) * 0.45s) both;
+}
+/* loose ink, and its sliders */
+.lab-loose { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.lab-loose:active { cursor: grabbing; }
+.lab-sliders { gap: clamp(1rem, 4vw, 3rem); }
+.lab-sliders label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-family: var(--font-ui);
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+}
+.lab-sliders input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: clamp(4.5rem, 14vw, 10rem);
+  height: 24px;
+  margin: 0;
+  background: none;
+  color: inherit; /* (form controls don't take the page's text color unless they're told to) */
+  cursor: pointer;
+}
+/* (Safari and Chrome call the parts of a slider one thing, Firefox another, and a browser throws out a
+   whole rule if it doesn't know one name in it, so they can't share) */
+.lab-sliders input::-webkit-slider-runnable-track { height: 1px; background: currentColor; }
+.lab-sliders input::-moz-range-track { height: 1px; background: currentColor; }
+.lab-sliders input::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px; margin-top: -7px; border-radius: 50%; background: currentColor; }
+.lab-sliders input::-moz-range-thumb { width: 15px; height: 15px; border: 0; border-radius: 50%; background: currentColor; }
+.lab-sliders input:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 4px; }
+
+@media (max-width: 560px) {
+  .lab-panel { padding: 1.1rem 1.1rem 1rem; }
+  .lab-head p { display: none; }
+  .lab-row { gap: 1.1rem; }
+  .lab-sliders { flex-direction: column; gap: 0.35rem; }
+  .lab-sliders label { justify-content: space-between; }
+  .lab-sliders input { flex: 1; max-width: 70%; }
+}
+
+/* ---------- Text morph (the hint): see TextMorph in shared.js ---------- */
 .tm-canvas { position: absolute; pointer-events: none; }
 
 /* ---------- Tuning panel (home page with ?tune only): see TUNING in script.js ---------- */

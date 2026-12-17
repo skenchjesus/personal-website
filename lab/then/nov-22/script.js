@@ -1,0 +1,2376 @@
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const root = document.documentElement;
+
+// ---------- Haptics (phones only): a small tick under your finger for the orb moments ----------
+// Android: the vibration API, with a different feel per moment.
+// iPhone: Safari has no vibration API, but pressing an iOS "switch" toggle gives a light system
+// tick (iOS 18 and later). So we press a hidden one. iPhones only allow it during a tap or release,
+// so they feel taps, drops and docks, but not the moments in the middle of a drag.
+const haptic = (() => {
+  if (!matchMedia("(pointer: coarse)").matches) return () => {};
+  const PATTERNS = {
+    tap: 8,            // open / close the orbs, open / fold a project
+    pick: 6,           // a project orb comes off the page under your finger
+    near: 10,          // close enough to the center to drop it in
+    dock: [12, 45, 20],// it's in: a soft double "thunk"
+    bump: 5,           // two orbs knock into each other
+  };
+  let last = 0;
+  const ready = (kind) => {
+    const now = performance.now();
+    if (now - last < 70 && kind !== "dock") return false; // never a buzz of ticks (but always the dock)
+    last = now;
+    return true;
+  };
+  if (typeof navigator.vibrate === "function") {
+    return (kind) => { if (ready(kind)) { try { navigator.vibrate(PATTERNS[kind] || 8); } catch (e) {} } };
+  }
+  return (kind) => {
+    if (!ready(kind)) return;
+    const label = document.createElement("label");
+    label.setAttribute("aria-hidden", "true");
+    label.style.display = "none";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.setAttribute("switch", "");
+    label.appendChild(input);
+    label.addEventListener("click", (e) => e.stopPropagation()); // nobody else should hear this click
+    document.head.appendChild(label);
+    label.click();
+    label.remove();
+  };
+})();
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+// =====================================================================
+// EASY SETTINGS: edit these
+// =====================================================================
+// The "now" line shown on the landing page and in every footer.
+//   doing:    what you're up to right now (leave "" for none)
+//   city:     where you are (shown next to your local time)
+//   timeZone: your time zone, like "America/New_York" or "Europe/London"
+//             (leave as undefined to show each visitor's own clock instead)
+const NOW = { doing: "", city: "Honolulu, HI", timeZone: "Pacific/Honolulu" };
+
+// ---------- Footer year ----------
+document.querySelectorAll("[data-year]").forEach((el) => {
+  el.textContent = new Date().getFullYear();
+});
+
+// ---------- "Now" line: what you're doing + your local time ----------
+const nowEls = document.querySelectorAll("[data-now]");
+function updateNow() {
+  let time = "";
+  try {
+    time = new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      second: "2-digit",
+      timeZone: NOW.timeZone,
+    }).format(new Date()).toLowerCase();
+  } catch (e) {} // an invalid time zone name just hides the time
+  const text = [NOW.doing, time, NOW.city].filter(Boolean).join(" · ");
+  nowEls.forEach((el) => {
+    // build the dot once so its pulse isn't restarted every second
+    if (!el.firstChild) {
+      const dot = document.createElement("span");
+      dot.className = "now-dot";
+      el.append(dot, document.createTextNode(""));
+    }
+    el.lastChild.nodeValue = text;
+  });
+}
+updateNow();
+setInterval(updateNow, 1000);
+
+// ---------- Light / dark mode ----------
+// Dark mode flips the page to black and the ink to white (see the CSS
+// variables). Every visit starts from the visitor's system setting, and follows it
+// if it changes (say, at sunset). Pressing the toggle overrides it only for that
+// tab's session, so moving between pages keeps the choice but the next visit doesn't.
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+let theme = root.dataset.theme || (darkQuery.matches ? "dark" : "light");
+root.dataset.theme = theme;
+
+// Logo in the top-right corner: links home (its shape is drawn by the CSS)
+const logo = document.createElement("a");
+logo.className = "site-logo";
+logo.href = "index.html";
+logo.setAttribute("aria-label", "Home");
+document.body.appendChild(logo);
+
+const toggle = document.createElement("button");
+toggle.className = "theme-toggle";
+toggle.type = "button";
+document.body.appendChild(toggle);
+
+const inkCanvases = []; // every ink canvas, so a theme change can recolor them
+let INK_RGB = [10 / 255, 10 / 255, 12 / 255];
+
+function readInkColor() {
+  const hex = getComputedStyle(root).getPropertyValue("--accent").trim().replace("#", "");
+  if (hex.length === 6) {
+    INK_RGB = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  }
+}
+
+function applyTheme(next, save) {
+  theme = next;
+  root.dataset.theme = next;
+  if (save) { try { sessionStorage.setItem("theme", next); } catch (e) {} }
+  toggle.textContent = next === "dark" ? "light" : "dark";
+  toggle.setAttribute("aria-label", `Switch to ${next === "dark" ? "light" : "dark"} mode`);
+  readInkColor();
+  inkCanvases.forEach((c) => c.setInk(INK_RGB));
+}
+toggle.addEventListener("click", () => applyTheme(theme === "dark" ? "light" : "dark", true));
+// the system switched between light and dark: follow it (and drop any manual override)
+darkQuery.addEventListener("change", (e) => {
+  try { sessionStorage.removeItem("theme"); } catch (err) {}
+  applyTheme(e.matches ? "dark" : "light", false);
+});
+
+// =====================================================================
+// INK, DRAWN ON THE GPU (WebGL)
+// All the black ink (the orb, the project orbs, the drips, the project-card
+// hover) is drawn by one small fragment shader. For every pixel the shader asks
+// "how far am I from each ink circle?" and blends those distances together, so
+// nearby circles melt into one another and stretch apart with a neck, like
+// cells dividing. Each circle's outline breathes slowly between a soft oval,
+// egg and pebble shape. Doing this per pixel on the graphics chip is what
+// keeps it smooth.
+// =====================================================================
+
+// Slots in the shape list. Each shape is [x, y, radius, seed]; radius 0 = unused.
+const I_ORB = 0;      // 1  the main orb
+const I_CELL = 1;     // 5  project orbs
+const I_DRIP = 6;     // 5  drips running from the project orbs into the main orb
+const I_DROP = 11;    // 4  the falling drop in the intro
+const MAX_SHAPES = 15;
+
+// The ink: k = how far apart shapes can be and still melt together (px);
+// harm = how much each outline breathes between oval / egg / pebble (always convex);
+// speed = how fast everything moves (1 = normal).
+const INK = { k: 14, harm: 0.085, speed: 0.55 };
+
+const VERT = `
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() {
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+
+const FRAG = `
+precision highp float;
+uniform vec2 uRes;               // canvas size in CSS px
+uniform vec4 uS[${MAX_SHAPES}];  // each ink circle: x, y (px from canvas center), radius, seed
+uniform float uTime;             // seconds: drives the slow, smooth wobble
+uniform float uK;                // how far apart shapes can be and still melt together
+uniform float uSplit;            // shapes from this index on (the intro drop) melt only with each other
+uniform float uHarm;             // smooth, convex shape change (0 = off)
+uniform sampler2D uText;         // the project names, drawn into a texture (6 tiles)
+uniform float uTA[6];            // how visible each cell's name is (0..1); slot 0 unused
+uniform vec3 uInk;
+uniform vec4 uDef[6];            // per-orb jelly: stretch direction (x, y) and amount (z); slot 0 unused
+uniform vec4 uBox;               // a rounded rectangle: center x, y, half width, half height (px); half width 0 = none
+uniform vec2 uBoxP;              // its corner radius and how strongly it blends in (0..1)
+uniform vec4 uNeck[5];           // per project orb: a strand of ink back to the main orb, like pulled gum:
+                                 // waist radius (middle), root radius (where it meets each orb), strength (0 = none),
+                                 // and how far its two halves have slid apart after the snap (0 = joined, 1 = all the way home)
+varying vec2 vUv;
+
+// signed distance to one ink circle (negative inside, positive outside). Its radius
+// changes smoothly with angle (two gentle waves: an oval and an egg shape); waves this
+// small can't make a dent, so the shape stays convex as it slowly breathes.
+float inkDist(vec4 s, vec2 p) {
+  vec2 q = p - s.xy;
+  float th = atan(q.y, q.x);
+  float bend = cos(2.0 * th + s.w * 5.1 + uTime * 0.6) + 0.4 * cos(3.0 * th + s.w * 2.3 - uTime * 0.45);
+  return length(q) - s.z * (1.0 + uHarm * bend);
+}
+
+// signed distance to a rounded rectangle (negative inside)
+float boxDist(vec2 p) {
+  vec2 q = abs(p - uBox.xy) - uBox.zw + uBoxP.x;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uBoxP.x;
+}
+
+void main() {
+  vec2 p = vec2((vUv.x - 0.5) * uRes.x, (0.5 - vUv.y) * uRes.y); // y down, like the page
+  // Smooth union of all circles (an exponential "metaball" blend). Where two
+  // circles are close, the blend bridges the gap with a neck; as they move
+  // apart the neck thins and pinches off.
+  float sumBig = 0.0;
+  float sumSmall = 0.0;
+  float textCov = 0.0; // how much of this pixel is a letter carved out of a cell
+  for (int i = 0; i < ${MAX_SHAPES}; i++) {
+    vec4 s = uS[i];
+    if (s.z <= 0.0) continue;
+    if (length(p - s.xy) - s.z > 90.0) continue; // too far to matter: skip the noise and exp
+    // Jelly: an orb under motion is stretched along its direction of travel and squeezed across it
+    // (the same area, like a water balloon). We look the shape up through the opposite squash.
+    vec2 pp = p;
+    float dscale = 1.0;
+    if (i >= 1 && i <= 5) {
+      vec4 df = uDef[i];
+      if (df.z > 0.001) {
+        vec2 q0 = p - s.xy;
+        vec2 dir = df.xy;
+        vec2 perp = vec2(-dir.y, dir.x);
+        float k1 = 1.0 + df.z;
+        pp = s.xy + dir * (dot(q0, dir) / k1) + perp * (dot(q0, perp) * sqrt(k1));
+        dscale = inversesqrt(k1);
+      }
+    }
+    float d = inkDist(s, pp) * dscale;
+    // The page names are carved out of the cells themselves. The lookup moves and
+    // scales with the cell (so the name belongs to that pebble) but the letters
+    // are never bent, which keeps them readable.
+    if (i >= 1 && i <= 5 && uTA[i] > 0.0) {
+      vec2 qq = p - s.xy;
+      float unit = 1.0 / (s.z * 2.82);              // one CSS pixel, in tile coordinates
+      vec2 tuv = qq * unit + 0.5;                   // 0..1 across this cell's 96px tile (at base size)
+      if (tuv.x > 0.0 && tuv.x < 1.0 && tuv.y > 0.0 && tuv.y < 1.0) {
+        float idx = float(i - 1);
+        float col = mod(idx, 3.0);
+        float row = floor(idx / 3.0);
+        vec2 base = vec2(col, row);
+        // average four nearby samples (about a screen pixel apart): a cheap, smooth
+        // downscale that keeps thin strokes from breaking up
+        float o = 0.32 * unit;
+        float ta = 0.25 * (
+          texture2D(uText, (base + tuv + vec2( o,  o)) / vec2(3.0, 2.0)).a +
+          texture2D(uText, (base + tuv + vec2(-o,  o)) / vec2(3.0, 2.0)).a +
+          texture2D(uText, (base + tuv + vec2( o, -o)) / vec2(3.0, 2.0)).a +
+          texture2D(uText, (base + tuv + vec2(-o, -o)) / vec2(3.0, 2.0)).a);
+        ta = smoothstep(0.22, 0.78, ta);            // firm up the edges so letters look crisp
+        textCov = max(textCov, ta * uTA[i]);
+      }
+    }
+    // A brand-new tiny shape would still add a little ink to its neighbours all at once (a jump),
+    // so the drips (slots 6+) fade their pull in as they grow.
+    float wgt = i >= 6 ? smoothstep(0.0, 5.0, s.z) : 1.0;
+    if (float(i) < uSplit) sumBig += wgt * exp(-d / uK);
+    else sumSmall += wgt * exp(-d / uK);
+  }
+  // Gum strands: while a project orb is dividing off, a strand of ink runs from the main orb to it,
+  // thick where it meets each orb and thin in the middle (never thinner than a thread, so it can't
+  // pinch into a point). It is really two halves that meet in the middle and share the ink there
+  // exactly, so together they look like one strand. To snap, the halves simply slide apart and
+  // back into their own orbs: everything moves continuously, nothing pops in or out.
+  for (int j = 0; j < 5; j++) {
+    vec4 nk = uNeck[j];
+    if (nk.z <= 0.001) continue;
+    vec4 a = uS[0];
+    vec4 b = uS[j + 1];
+    vec2 ab = b.xy - a.xy;
+    float L = length(ab);
+    if (L < 1.0) continue;
+    vec2 dir = ab / L;
+    float along = dot(p - a.xy, dir);
+    float tc = clamp(along, 0.0, L);                 // nearest point along the line between the two centers
+    float off = length(p - (a.xy + dir * tc));       // how far this pixel is from that line
+    if (off - nk.y > 90.0) continue;
+    float gap = max(L - a.z - b.z, 1.0);
+    // g runs 0..1 across the open gap: 0 at the main orb's edge, 1 at the project orb's edge
+    float gu = (along - a.z) / gap;
+    float g = clamp(gu, 0.0, 1.0);
+    float m = abs(2.0 * g - 1.0);                    // 0 in the middle, 1 at either end
+    float r = mix(nk.x, nk.y, m * m * (3.0 - 2.0 * m));
+    // where each half ends: both at the middle (joined) until the snap, then sliding back home
+    float fade = 8.0 / gap;                          // each half's end softens over ~16px
+    float reach = nk.w * (0.5 + 2.0 * fade);
+    float w = 1.0 - smoothstep(0.5 - reach - fade, 0.5 - reach + fade, gu)   // the main orb's half
+            + smoothstep(0.5 + reach - fade, 0.5 + reach + fade, gu);        // the project orb's half
+    sumBig += nk.z * w * exp(-(off - r) / uK);
+  }
+  // the expanded project panel melts into the same ink as everything else
+  if (uBox.z > 0.0) sumBig += uBoxP.y * exp(-boxDist(p) / uK);
+  float fieldBig = -uK * log(max(sumBig, 1e-6));
+  float fieldSmall = -uK * log(max(sumSmall, 1e-6));
+  float field = min(fieldBig, fieldSmall);
+  float a = (1.0 - smoothstep(-0.7, 0.7, field)) * (1.0 - clamp(textCov, 0.0, 1.0)); // anti-aliased edge, letters carved out
+  gl_FragColor = vec4(uInk * a, a);             // premultiplied alpha
+}`;
+
+class InkCanvas {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.w = 1;
+    this.h = 1;
+    this.res = 1; // drawing-buffer pixels per CSS pixel
+    this.ta = new Float32Array(6); // how visible each cell's name is
+    this.def = new Float32Array(24); // jelly per orb slot: stretch direction x, y, amount, unused
+    this.neck = new Float32Array(20); // gum strand per project orb: waist radius, root radius, strength, how far apart
+    this.box = new Float32Array(4);  // rounded rectangle: center x, y, half width, half height (0 = off)
+    this.boxP = new Float32Array(2); // its corner radius, blend strength
+    this.gl = canvas.getContext("webgl", {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: false,
+      depth: false,
+      stencil: false,
+    });
+    if (this.gl) {
+      try { this.initGL(); } catch (e) { console.warn("Ink shader failed:", e); this.gl = null; }
+    } else {
+      this.ctx = canvas.getContext("2d"); // no WebGL: fall back to plain flat circles
+    }
+    inkCanvases.push(this);
+  }
+
+  initGL() {
+    const gl = this.gl;
+    const compile = (type, src) => {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      return sh;
+    };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    gl.useProgram(prog);
+
+    // one big triangle that covers the whole canvas
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, "aPos");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+    const U = (name) => gl.getUniformLocation(prog, name);
+    this.u = {
+      res: U("uRes"), s: U("uS"), time: U("uTime"),
+      k: U("uK"), split: U("uSplit"), harm: U("uHarm"), ink: U("uInk"), text: U("uText"), ta: U("uTA"), box: U("uBox"), boxP: U("uBoxP"), def: U("uDef"), neck: U("uNeck"),
+    };
+    gl.uniform1f(this.u.k, INK.k);
+    gl.uniform1f(this.u.split, I_DROP);
+    gl.uniform1f(this.u.harm, INK.harm);
+    // a 1x1 empty texture to start with; setLabels() swaps in the real one
+    this.tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.uniform1i(this.u.text, 0);
+    gl.uniform3fv(this.u.ink, INK_RGB);
+    gl.clearColor(0, 0, 0, 0);
+  }
+
+  // upload the canvas holding the project names (see drawLabelAtlas)
+  setLabels(source) {
+    const gl = this.gl;
+    if (!gl) return;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  }
+
+  setInk(rgb) {
+    if (this.gl) this.gl.uniform3fv(this.u.ink, rgb);
+  }
+
+  // set the canvas size in CSS px; res = drawing-buffer pixels per CSS pixel
+  resize(w, h, res) {
+    this.w = w;
+    this.h = h;
+    this.res = res;
+    this.canvas.width = Math.max(1, Math.round(w * res));
+    this.canvas.height = Math.max(1, Math.round(h * res));
+    if (this.gl) {
+      this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      this.gl.uniform2f(this.u.res, w, h);
+    }
+  }
+
+  clear() {
+    if (this.gl) this.gl.clear(this.gl.COLOR_BUFFER_BIT);
+    else if (this.ctx) this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  // data: Float32Array of [x, y, radius, seed] x MAX_SHAPES (x, y in px from the canvas center)
+  draw(data, time) {
+    const gl = this.gl;
+    if (gl) {
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform4fv(this.u.s, data);
+      gl.uniform1fv(this.u.ta, this.ta);
+      gl.uniform4fv(this.u.def, this.def);
+      gl.uniform4fv(this.u.neck, this.neck);
+      gl.uniform4fv(this.u.box, this.box);
+      gl.uniform2fv(this.u.boxP, this.boxP);
+      gl.uniform1f(this.u.time, time);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    } else if (this.ctx) {
+      const c = this.ctx;
+      c.setTransform(this.res, 0, 0, this.res, 0, 0);
+      c.clearRect(0, 0, this.w, this.h);
+      c.fillStyle = `rgb(${INK_RGB.map((v) => Math.round(v * 255)).join(",")})`;
+      for (let i = 0; i < MAX_SHAPES; i++) {
+        const r = data[i * 4 + 2];
+        if (r <= 0) continue;
+        c.beginPath();
+        c.arc(this.w / 2 + data[i * 4], this.h / 2 + data[i * 4 + 1], r, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+  }
+}
+
+// =====================================================================
+// TEXT MORPH: one piece of text melts into another like ink (used for your name
+// and the hint under the orbs).
+//
+// How: when a morph starts, both words are drawn once and turned into a
+// "distance map": every pixel stores how far it is from the nearest letter edge
+// (negative inside a letter). Blurring a word and then keeping only its darker
+// half (the classic "gooey" trick) is the same as softening that distance and
+// cutting it at a level, so the graphics chip can do the whole melt each frame
+// from the two maps. Nothing is re-blurred by the browser, so it stays smooth.
+// While nothing is morphing, the real text is shown (crisp, selectable, readable
+// by screen readers); the canvas only covers it during a morph.
+// =====================================================================
+const MORPH_BLUR = 0.12;   // how soft the words get as they melt (in em); higher = gooier, lower = more legible
+const MORPH_WOBBLE = 0.035; // how much the melting edges ripple (in em)
+
+const TM_VERT = `
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+const TM_FRAG = `
+#ifdef HAS_DERIV
+#extension GL_OES_standard_derivatives : enable
+#endif
+precision highp float;
+uniform sampler2D uT;   // the two distance maps: (r, g) = old word, (b, a) = new word, 16 bits each
+uniform vec2 uSize;     // canvas size in device pixels
+uniform float uRange;   // the distances stored run from -uRange to +uRange device pixels
+uniform float uF;       // morph progress 0..1
+uniform float uSoftA;   // how soft (blurred) the old word is right now, in device pixels
+uniform float uSoftB;   // ...and the new word
+uniform float uWob;     // ripple size right now, in device pixels
+uniform float uFreq;    // ripple spacing (scales with the letter size)
+uniform float uTime;
+uniform vec3 uColor;
+uniform float uAlpha;
+varying vec2 vUv;
+float dec(vec2 hl) { return ((hl.x * 65280.0 + hl.y * 255.0) / 65535.0 - 0.5) * 2.0 * uRange; }
+void main() {
+  vec4 t = texture2D(uT, vec2(vUv.x, 1.0 - vUv.y));
+  vec2 px = vUv * uSize;
+  // a slow ripple, so the melting edges look liquid rather than just soft
+  vec2 g = px * uFreq;
+  float n = sin(g.x * 1.0 + uTime * 2.3) * sin(g.y * 1.4 - uTime * 1.9) + 0.6 * sin((g.x - g.y) * 0.6 + uTime * 3.1);
+  float dA = dec(t.rg) + n * uWob;
+  float dB = dec(t.ba) - n * uWob;
+  // each word is softer the further it is from being the one shown (the leaving word melts into a
+  // blob, the arriving word firms up out of one), and counts for less
+  float sA = 0.5 + uSoftA;
+  float sB = 0.5 + uSoftB;
+  float cA = clamp(0.5 - dA / (2.0 * sA), 0.0, 1.0);
+  float cB = clamp(0.5 - dB / (2.0 * sB), 0.0, 1.0);
+  float wa = pow(1.0 - uF, 0.4);
+  float wb = pow(uF, 0.4);
+  float c = wa * cA + wb * cB;
+  // keep only the denser half: two soft words fuse into one shape with a firm edge, about one
+  // device pixel wide (fwidth = how much c changes from this pixel to the next)
+#ifdef HAS_DERIV
+  float slope = fwidth(c);
+#else
+  float slope = wa / (2.0 * sA) + wb / (2.0 * sB);
+#endif
+  float a = clamp((c - 0.5) / max(slope, 0.001) + 0.5, 0.0, 1.0);
+  gl_FragColor = vec4(uColor * a, a) * uAlpha;
+}`;
+
+// distance transform (Felzenszwalb & Huttenlocher), as used for font distance fields
+const TM_INF = 1e20;
+function tmEdt1d(grid, offset, stride, length, f, v, z) {
+  v[0] = 0; z[0] = -TM_INF; z[1] = TM_INF; f[0] = grid[offset];
+  for (let q = 1, k = 0, s = 0; q < length; q++) {
+    f[q] = grid[offset + q * stride];
+    const q2 = q * q;
+    do { const r = v[k]; s = (f[q] - f[r] + q2 - r * r) / (q - r) / 2; } while (s <= z[k] && --k > -1);
+    k++; v[k] = q; z[k] = s; z[k + 1] = TM_INF;
+  }
+  for (let q = 0, k = 0; q < length; q++) {
+    while (z[k + 1] < q) k++;
+    const r = v[k]; const qr = q - r;
+    grid[offset + q * stride] = f[r] + qr * qr;
+  }
+}
+// alpha (0..255 per pixel) -> signed distance in pixels (negative inside the letters)
+function tmDistance(alpha, w, h) {
+  const n = w * h;
+  const outer = new Float64Array(n);
+  const inner = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = alpha[i] / 255;
+    outer[i] = a === 1 ? 0 : a === 0 ? TM_INF : Math.pow(Math.max(0, 0.5 - a), 2);
+    inner[i] = a === 1 ? TM_INF : a === 0 ? 0 : Math.pow(Math.max(0, a - 0.5), 2);
+  }
+  const m = Math.max(w, h);
+  const f = new Float64Array(m), v = new Uint16Array(m), z = new Float64Array(m + 1);
+  for (const g of [outer, inner]) {
+    for (let x = 0; x < w; x++) tmEdt1d(g, x, w, h, f, v, z);
+    for (let y = 0; y < h; y++) tmEdt1d(g, y * w, 1, w, f, v, z);
+  }
+  const d = new Float32Array(n);
+  for (let i = 0; i < n; i++) d[i] = Math.sqrt(outer[i]) - Math.sqrt(inner[i]);
+  return d;
+}
+
+class TextMorph {
+  // textEl: the element holding the text. host: a positioned element that doesn't move when the
+  // text changes (the canvas goes in here). opts: { dur (s), lockWidth (animate host's width) }
+  constructor(textEl, host, opts = {}) {
+    this.el = textEl;
+    this.host = host;
+    this.dur = opts.dur || 0.9;
+    this.lockWidth = !!opts.lockWidth;
+    this.blur = opts.blur || MORPH_BLUR;
+    this.wobble = opts.wobble != null ? opts.wobble : MORPH_WOBBLE;
+    this.cur = textEl.textContent.trim();
+    this.m = null; // the morph in progress: { from, to, f, dir }
+    this.pending = null;
+  }
+
+  // change the text right away, no animation
+  set(text) {
+    this.pending = null;
+    if (this.m) this.finish(true);
+    if (text === this.cur) return;
+    this.el.textContent = text;
+    this.cur = text;
+    if (this.lockWidth) this.host.style.width = "";
+  }
+
+  // melt into new text. Asking for the text it's leaving turns the melt around; anything else waits its turn.
+  to(text) {
+    if (reduceMotion) { this.set(text); return; }
+    if (this.m) {
+      if (text === this.m.to) { this.m.dir = 1; this.pending = null; }
+      else if (text === this.m.from) { this.m.dir = -1; this.pending = null; }
+      else this.pending = text;
+      if (this.lockWidth && this.pending == null) this.host.style.width = (this.m.dir > 0 ? this.m.wB : this.m.wA) + "px";
+      return;
+    }
+    if (text === this.cur) return;
+    if (!this.start(text)) this.set(text); // (no WebGL: just swap)
+  }
+
+  // where each visible character sits, in the host's own (unscaled) coordinates
+  boxes() {
+    const out = [];
+    const hr = this.host.getBoundingClientRect();
+    const sc = this.host.offsetWidth && hr.width ? this.host.offsetWidth / hr.width : 1; // undo a hover scale
+    const range = document.createRange();
+    const walk = document.createTreeWalker(this.el, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walk.nextNode())) {
+      const cs = getComputedStyle(node.parentElement);
+      const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const tt = cs.textTransform;
+      for (let k = 0; k < node.data.length; k++) {
+        let ch = node.data[k];
+        if (/\s/.test(ch)) continue;
+        range.setStart(node, k);
+        range.setEnd(node, k + 1);
+        const r = range.getClientRects()[0];
+        if (!r) continue;
+        if (tt === "uppercase") ch = ch.toUpperCase();
+        else if (tt === "lowercase") ch = ch.toLowerCase();
+        out.push({ ch, font, x: (r.left - hr.left) * sc, y: (r.top - hr.top) * sc, w: r.width * sc, h: r.height * sc, size: parseFloat(cs.fontSize) });
+      }
+    }
+    return out;
+  }
+
+  start(text) {
+    if (!this.gl && !this.initGL()) return false;
+    // measure both texts where they'll really sit (swapping the text in and back out happens
+    // before the browser paints, so nothing flickers)
+    const A = this.boxes();
+    const wA = this.el.offsetWidth;
+    const old = [...this.el.childNodes];
+    this.el.textContent = text;
+    const B = this.boxes();
+    const wB = this.el.offsetWidth;
+    this.el.replaceChildren(...old);
+    if (!A.length && !B.length) return false;
+
+    const size = (A[0] || B[0]).size;
+    const pad = Math.ceil(size * 0.9);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const b of A.concat(B)) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
+    x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad);
+    const cw = Math.ceil(x1 + pad - x0), chh = Math.ceil(y1 + pad - y0);
+    const S = Math.min(3, window.devicePixelRatio || 1);
+    const W = Math.max(1, Math.round(cw * S)), H = Math.max(1, Math.round(chh * S));
+    const range = pad * S;
+
+    // draw each word in white on a scratch canvas, then turn it into distances
+    const scratch = document.createElement("canvas");
+    scratch.width = W; scratch.height = H;
+    const sx = scratch.getContext("2d", { willReadFrequently: true });
+    const field = (boxes) => {
+      sx.setTransform(1, 0, 0, 1, 0, 0);
+      sx.clearRect(0, 0, W, H);
+      sx.setTransform(S, 0, 0, S, -x0 * S, -y0 * S);
+      sx.fillStyle = "#fff";
+      sx.textBaseline = "alphabetic";
+      for (const b of boxes) {
+        sx.font = b.font;
+        const m = sx.measureText(b.ch);
+        const asc = m.fontBoundingBoxAscent, desc = m.fontBoundingBoxDescent;
+        const base = asc && desc ? b.y + (b.h * asc) / (asc + desc) : b.y + b.h * 0.8;
+        sx.fillText(b.ch, b.x, base);
+      }
+      const px = sx.getImageData(0, 0, W, H).data;
+      const alpha = new Uint8Array(W * H);
+      for (let i = 0; i < W * H; i++) alpha[i] = px[i * 4 + 3];
+      return tmDistance(alpha, W, H);
+    };
+    const dA = field(A), dB = field(B);
+    const tex = new Uint8Array(W * H * 4);
+    const enc = (d, i, o) => {
+      const v = Math.round(Math.min(1, Math.max(0, 0.5 + d / (2 * range))) * 65535);
+      tex[i * 4 + o] = v >> 8;
+      tex[i * 4 + o + 1] = v & 255;
+    };
+    for (let i = 0; i < W * H; i++) { enc(dA[i], i, 0); enc(dB[i], i, 2); }
+
+    const gl = this.gl;
+    const c = this.canvas;
+    c.width = W; c.height = H;
+    c.style.left = x0 + "px";
+    c.style.top = y0 + "px";
+    c.style.width = cw + "px";
+    c.style.height = chh + "px";
+    gl.viewport(0, 0, W, H);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, tex);
+    gl.uniform2f(this.u.size, W, H);
+    gl.uniform1f(this.u.range, range);
+    const col = (getComputedStyle(this.el).color.match(/[\d.]+/g) || [0, 0, 0]).map(Number);
+    gl.uniform3f(this.u.color, col[0] / 255, col[1] / 255, col[2] / 255);
+
+    this.m = { from: this.cur, to: text, f: 0, dir: 1, size: size * S, range, wA, wB, last: performance.now(), t0: performance.now() };
+    if (this.lockWidth) {
+      this.host.style.width = wA + "px";
+      void this.host.offsetWidth; // (commit the start width so the change below animates)
+      this.host.style.transition = `width ${this.dur}s cubic-bezier(0.65, 0, 0.35, 1)`;
+      this.host.style.width = wB + "px";
+    }
+    this.el.style.color = "transparent";
+    this.draw();
+    c.style.visibility = "visible";
+    const tick = (now) => {
+      if (!this.m) return;
+      const m = this.m;
+      // (a frame's timestamp can be a touch earlier than the moment the morph started, so never step backwards)
+      m.f += (m.dir * Math.min(0.05, Math.max(0, now - m.last) / 1000)) / this.dur;
+      m.last = Math.max(m.last, now);
+      if ((m.dir > 0 && m.f >= 1) || (m.dir < 0 && m.f <= 0)) { this.finish(false); return; } // reached the end it's heading for
+      m.f = Math.min(1, Math.max(0, m.f));
+      this.draw();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    return true;
+  }
+
+  draw() {
+    const gl = this.gl, m = this.m;
+    const q = Math.min(1, Math.max(0, m.f));
+    const f = q * q * (3 - 2 * q); // ease in and out
+    const s = Math.sin(Math.PI * f);
+    const cap = m.range * 0.9; // (the stored distances only reach this far)
+    gl.uniform1f(this.u.f, f);
+    gl.uniform1f(this.u.softA, Math.min(cap, this.blur * m.size * (1 / Math.max(1 - f, 0.001) - 1)));
+    gl.uniform1f(this.u.softB, Math.min(cap, this.blur * m.size * (1 / Math.max(f, 0.001) - 1)));
+    gl.uniform1f(this.u.wob, this.wobble * m.size * s);
+    gl.uniform1f(this.u.freq, 6.2832 / (0.7 * m.size)); // one ripple about every 0.7em
+    gl.uniform1f(this.u.time, (performance.now() - m.t0) / 1000);
+    gl.uniform1f(this.u.alpha, parseFloat(getComputedStyle(this.el).opacity) || 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // end the morph: the real text takes over again (the new text, or the old one if it was turned around)
+  finish(cut) {
+    const m = this.m;
+    this.m = null;
+    const landed = cut ? (m.f >= 0.5 ? m.to : m.from) : m.f >= 1 ? m.to : m.from;
+    if (landed !== m.from) this.el.textContent = landed;
+    this.cur = landed;
+    this.el.style.color = "";
+    this.canvas.style.visibility = "hidden";
+    if (this.lockWidth) {
+      this.host.style.transition = "";
+      this.host.style.width = ""; // the real text sets the width again (it's the same width the animation ended on)
+    }
+    if (!cut && this.pending != null) {
+      const next = this.pending;
+      this.pending = null;
+      this.to(next);
+    }
+  }
+
+  initGL() {
+    const c = document.createElement("canvas");
+    c.className = "tm-canvas";
+    c.setAttribute("aria-hidden", "true");
+    const gl = c.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
+    if (!gl) return false;
+    try {
+      const sh = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+        return s;
+      };
+      const prog = gl.createProgram();
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, TM_VERT));
+      const deriv = gl.getExtension("OES_standard_derivatives");
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, (deriv ? "#define HAS_DERIV\n" : "") + TM_FRAG));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      gl.useProgram(prog);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, "aPos");
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      const U = (n) => gl.getUniformLocation(prog, n);
+      this.u = { t: U("uT"), size: U("uSize"), range: U("uRange"), f: U("uF"), softA: U("uSoftA"), softB: U("uSoftB"), wob: U("uWob"), freq: U("uFreq"), time: U("uTime"), color: U("uColor"), alpha: U("uAlpha") };
+      this.tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      // nearest: each pixel reads exactly its own stored distance (the 16-bit packing can't be blended)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.uniform1i(this.u.t, 0);
+      gl.clearColor(0, 0, 0, 0);
+    } catch (e) {
+      console.warn("Text morph shader failed:", e);
+      return false;
+    }
+    this.gl = gl;
+    this.canvas = c;
+    c.style.visibility = "hidden";
+    this.host.appendChild(c);
+    return true;
+  }
+}
+
+function makeCanvas(className) {
+  const c = document.createElement("canvas");
+  c.className = className;
+  c.setAttribute("aria-hidden", "true");
+  return c;
+}
+
+// Draw the project names into one canvas, as six 96px tiles (3 across, 2 down),
+// so the shader can carve each name out of its cell. Text is drawn at 3x for
+// sharpness. Long names split onto two lines.
+function drawLabelAtlas(texts) {
+  const SC = 4; // draw the text at 4x so there's plenty of detail to sample from
+  const TILE = 96 * SC;
+  const cv = document.createElement("canvas");
+  cv.width = TILE * 3;
+  cv.height = TILE * 2;
+  const c = cv.getContext("2d");
+  const size = 9.4 * SC;
+  const track = 0.08 * size; // letter spacing: quiet, spaced capitals
+  c.font = `600 ${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+  c.fillStyle = "#fff";
+  c.textBaseline = "middle";
+  const widthOf = (str) => [...str].reduce((w, ch) => w + c.measureText(ch).width + track, -track);
+  const maxW = 50 * SC;
+  texts.slice(0, 5).forEach((raw, i) => {
+    const text = raw.toUpperCase();
+    let lines = [text];
+    if (widthOf(text) > maxW && text.includes(" ")) {
+      const words = text.split(" ");
+      let best = null;
+      for (let k = 1; k < words.length; k++) {
+        const a = words.slice(0, k).join(" ");
+        const b = words.slice(k).join(" ");
+        const m = Math.max(widthOf(a), widthOf(b));
+        if (!best || m < best.m) best = { a, b, m };
+      }
+      lines = [best.a, best.b];
+    }
+    const cx = (i % 3) * TILE + TILE / 2;
+    const cy = Math.floor(i / 3) * TILE + TILE / 2;
+    const lineH = size * 1.25;
+    // a single long word can't wrap, so shrink the whole label just enough to fit the orb
+    const fit = Math.min(1, maxW / Math.max(...lines.map(widthOf)));
+    c.save();
+    c.translate(cx, cy);
+    c.scale(fit, fit);
+    lines.forEach((ln, j) => {
+      let x = -widthOf(ln) / 2;
+      const y = (j - (lines.length - 1) / 2) * lineH;
+      for (const ch of ln) {
+        c.fillText(ch, x, y);
+        x += c.measureText(ch).width + track;
+      }
+    });
+    c.restore();
+  });
+  return cv;
+}
+
+// write one shape into a data array
+function setShape(data, i, x, y, r, seed) {
+  data[i * 4] = x;
+  data[i * 4 + 1] = y;
+  data[i * 4 + 2] = r;
+  data[i * 4 + 3] = seed;
+}
+
+// cheap repeatable pseudo-random number in [0, 1)
+const hash1 = (n) => {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+// easing helpers
+const easeOutBack = (q) => {
+  const c1 = 1.1;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(q - 1, 3) + c1 * Math.pow(q - 1, 2);
+};
+const easeInCubic = (q) => q * q * q;
+const easeInOut = (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
+const smoothstep = (a, b, v) => {
+  const x = clamp01((v - a) / (b - a));
+  return x * x * (3 - 2 * x);
+};
+
+// =====================================================================
+// THE ORB: a living, draggable navigation cell
+// Tap it and the pages bud off like cells dividing. Drag it to any of six
+// anchors. Built once here so every page shares it and remembers its spot.
+// =====================================================================
+// The orbs are your projects. Edit this list to add or rename them (up to 5
+// orbs). Each links to its card on the Projects page: give that card a matching
+// id in projects.html (for example id="nibble").
+const MAX_CELLS = 5;
+// Drag an orb onto the main orb (or tap it) and these details appear:
+// role, year and summary are the placeholders to replace with the real thing.
+const PROJECTS = [
+  { name: "Nibble", href: "projects.html#nibble", role: "Design & development", year: "2026",
+    summary: "Placeholder: one sentence about what Nibble is and who it is for." },
+  { name: "Orangeball", href: "projects.html#orangeball", role: "Your role", year: "2026",
+    summary: "Placeholder: one sentence about this project." },
+  { name: "Moldable Objects", href: "projects.html#moldable-objects", role: "Your role", year: "2026",
+    summary: "Placeholder: one sentence about this project." },
+].slice(0, MAX_CELLS);
+
+const POSITIONS = [
+  "top-left", "top-center", "top-right",
+  "bottom-left", "bottom-center", "bottom-right",
+];
+
+const here = location.pathname.split("/").pop() || "index.html";
+
+// =====================================================================
+// NAME MENU: the pages sit permanently beside your name (no dropdown).
+// Edit MENU to change the links.
+// =====================================================================
+const MENU = [
+  { label: "about", href: "about.html" },
+  { label: "photos", href: "photography.html" },
+  { label: "contact", href: "contact.html" },
+];
+
+(function buildNameMenu() {
+  const onLanding = document.body.classList.contains("landing");
+  const nameEl = document.querySelector(".landing-name") || document.querySelector(".masthead");
+  if (!nameEl) return;
+
+  // a row holds the name and, always visible beside it, the page links
+  const row = document.createElement("div");
+  row.className = "name-row " + (onLanding ? "on-landing" : "on-page");
+  nameEl.parentNode.insertBefore(row, nameEl);
+  row.appendChild(nameEl); // on inner pages the name is still the link home
+
+  const nav = document.createElement("nav");
+  nav.className = "name-menu";
+  nav.setAttribute("aria-label", "Pages");
+  const list = document.createElement("ul");
+  MENU.forEach((m, i) => {
+    const li = document.createElement("li");
+    li.style.setProperty("--i", i);
+    const a = document.createElement("a");
+    a.href = m.href;
+    a.textContent = m.label;
+    if (m.href === here) a.setAttribute("aria-current", "page");
+    li.appendChild(a);
+    list.appendChild(li);
+  });
+  nav.appendChild(list);
+  row.appendChild(nav);
+})();
+
+// ----- Build the markup -----
+const wrap = document.createElement("nav");
+wrap.className = "orb-wrap";
+wrap.setAttribute("aria-label", "Primary");
+
+// The button is just the hit target. The ink is drawn on the big
+// canvas behind everything.
+const orb = document.createElement("button");
+orb.className = "orb";
+orb.type = "button";
+orb.setAttribute("aria-label", "Projects. Drag to move.");
+orb.setAttribute("aria-expanded", "false");
+orb.setAttribute("aria-controls", "orb-menu");
+
+// The page links sit on top of the ink as crisp text
+const labels = document.createElement("ul");
+labels.className = "menu-box labels";
+labels.id = "orb-menu";
+PROJECTS.forEach((p, i) => {
+  const li = document.createElement("li");
+  li.style.setProperty("--i", i);
+  const a = document.createElement("a");
+  a.href = p.href;
+  a.textContent = p.name;
+  li.appendChild(a);
+  labels.appendChild(li);
+});
+
+// The details panel: a hint while the orbs are out, the project's details once
+// one has been dropped into the main orb. It lives inside the wrap so it always
+// travels with the orb; placeDetail() decides which side it opens on.
+const detail = document.createElement("div");
+detail.className = "orb-detail";
+detail.innerHTML =
+  '<p class="orb-hint" aria-live="polite">' + (matchMedia("(pointer: coarse)").matches ? "tap or drag a project to the center for details" : "drag a project to the center for details") + "</p>" +
+  '<div class="detail-card" role="region" aria-label="Project details" aria-live="polite">' +
+  '<h2 class="d-title"></h2><p class="d-meta"></p><p class="d-sum"></p>' +
+  '<a class="d-link"><span>view project</span> <span class="arrow">&#8599;&#xFE0E;</span></a></div>';
+const dCard = detail.querySelector(".detail-card");
+const dTitle = detail.querySelector(".d-title");
+const dMeta = detail.querySelector(".d-meta");
+const dSum = detail.querySelector(".d-sum");
+const dLink = detail.querySelector(".d-link");
+
+// The hint under the orbs talks you through each step, melting from one line to the next:
+// how to start, then while you drag, then when you're close enough to let go.
+const COARSE = matchMedia("(pointer: coarse)").matches;
+const HINTS = {
+  idle: COARSE ? "tap or drag a project to the center for details" : "drag a project to the center for details",
+  carry: "bring it to the center",
+  near: "let go",
+};
+const hintEl = detail.querySelector(".orb-hint");
+const hintMorph = new TextMorph(hintEl, detail, { dur: 0.6, blur: 0.2 }); // (tiny text needs a little more melt to read as goo)
+let nameMorph = null; // your name in the header (set up with the intro, further down)
+
+// The expanded project panel: the ink rectangle itself is drawn by the shader; this
+// invisible box just catches the click that shrinks it back into the orb.
+const panel = document.createElement("div");
+panel.className = "orb-panel";
+panel.setAttribute("aria-hidden", "true");
+
+wrap.append(orb, labels, panel, detail);
+
+// Restore saved position (storage can be blocked, so guard it)
+let pos = "bottom-center";
+try {
+  const saved = localStorage.getItem("orb-pos");
+  if (POSITIONS.includes(saved)) pos = saved;
+} catch (e) {}
+
+// On the landing page the orb sits inline in the middle of the page (in
+// .orb-slot) instead of floating in a corner, and it stays put. Tapping still
+// opens the menu; the saved corner position is kept for the other pages.
+const slot = document.querySelector(".orb-slot");
+const inline = !!slot;
+
+if (inline) {
+  wrap.dataset.pos = "top-center"; // CSS anchor only; the cells form a full ring (see layoutCells)
+  wrap.classList.add("is-inline");
+  orb.setAttribute("aria-label", "Projects");
+  slot.appendChild(wrap);
+} else {
+  wrap.dataset.pos = pos;
+  document.body.appendChild(wrap);
+}
+
+// ----- The big ink canvas: covers the whole screen, behind the menu text -----
+// One shader draws the orb, project orbs, drips and intro drop together so they
+// can all melt into each other. It's capped to a pixel budget (and lowers its
+// own resolution if the device struggles) so it stays smooth and cool.
+const fieldCanvas = makeCanvas("ink-field");
+document.body.appendChild(fieldCanvas);
+const field = new InkCanvas(fieldCanvas);
+const fieldData = new Float32Array(MAX_SHAPES * 4);
+// The page names are carved out of the cells inside the shader. (If WebGL isn't
+// available, the plain text on top stays visible instead.)
+if (field.gl) {
+  root.classList.add("ink-labels");
+  field.setLabels(drawLabelAtlas(PROJECTS.map((p) => p.name)));
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => field.setLabels(drawLabelAtlas(PROJECTS.map((p) => p.name))));
+  }
+}
+let W = 1;
+let H = 1;
+let resScale = 0;   // the drawing-buffer scale in use right now (0 = not chosen yet)
+let resCap = 1;     // the best scale this screen should use
+const PIXEL_BUDGET = 1.8e6;
+
+// How far the expanded panel sits from the screen edges (set in style.css, read here
+// so the ink rectangle and the click box always agree).
+const panelGeom = { pad: 16, top: 80, bottom: 56 };
+function readPanelGeom() {
+  const cs = getComputedStyle(root);
+  ["pad", "top", "bottom"].forEach((k) => {
+    const v = parseFloat(cs.getPropertyValue("--panel-" + k));
+    if (v >= 0) panelGeom[k] = v;
+  });
+}
+
+function sizeField() {
+  readPanelGeom();
+  W = root.clientWidth;
+  H = root.clientHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  resCap = Math.min(dpr, Math.sqrt(PIXEL_BUDGET / (W * H)));
+  resScale = resScale ? Math.min(resScale, resCap) : resCap;
+  field.resize(W, H, resScale);
+}
+sizeField();
+
+// ----- Where each page cell sits -----
+// Cells are spaced evenly around the orb. Angles are in degrees, measured
+// clockwise from "3 o'clock" (the screen's y axis points down, so +90 is
+// straight down and -90 is straight up).
+//  - Landing page (orb in the middle): a full 360° ring, 72° apart.
+//  - Floating orb: a full ring would run off the screen near an edge, so the
+//    cells share an arc that faces into the page, still evenly spaced.
+const CELL = 84; // cell diameter, px (matches the CSS). The carved names scale with it.
+const GAP = 40;  // minimum space between neighbouring cells, px (enough that they stay separate pebbles)
+const N = PROJECTS.length;
+
+// [first angle, last angle] for each anchor, listed so pages read in order
+const ARCS = {
+  "top-left": [0, 90],
+  "top-right": [90, 180],
+  "bottom-left": [0, -90],
+  "bottom-right": [-90, -180],
+  "top-center": [180, 0],
+  "bottom-center": [-180, 0],
+};
+
+const cellPos = []; // numeric {x, y} offset of each cell from the orb: its slot on the ring
+
+// FREE-FLOATING ORBS: the ring slots are only where the orbs start. Each orb has a
+// "home" (its slot, until you drag it somewhere else), drifts slowly around it, and gently
+// pushes its neighbours (and the main orb) out of the way. All offsets are from the main orb's center.
+const home = [];  // {x, y} where it likes to float; moves to wherever you drop it
+const spot = [];  // {x, y} where it is right now (follows home + drift, kept apart and on screen)
+const cur = PROJECTS.map(() => ({ x: 0, y: 0 }));    // where it was drawn last frame (for docking and hit targets)
+const DRIFT = PROJECTS.map((_, i) => ({              // each orb wanders on its own slow loops
+  ph: [0, 2.1, 4.3, 1.2, 5.4][i],
+  ax: 10, ay: 9,
+  a1: 1.0 + 0.13 * i, a2: 1.7 + 0.19 * i,
+  b1: 0.9 + 0.11 * i, b2: 1.5 + 0.17 * i,
+}));
+const labelItems = [...labels.children]; // the clickable labels, one per orb
+const liPos = PROJECTS.map(() => ({ x: 1e9, y: 1e9 })); // where each label was last placed
+// PHYSICS: let go of an orb while it's moving and it keeps its momentum (px/s), slows down through
+// friction like something drifting in water, and bounces off the screen edges, the other orbs and the
+// main orb. Once it has nearly stopped it goes back to floating gently where it ended up.
+const vel = PROJECTS.map(() => ({ x: 0, y: 0 }));
+const flying = PROJECTS.map(() => false);
+const FRICTION = 2.2;       // per second: how quickly a thrown orb loses speed
+const REST_SPEED = 14;      // below this (px/s) it counts as stopped
+const BOUNCE_WALL = 0.6;    // how much speed survives a bounce off the edge of the screen
+const BOUNCE_ORB = 0.5;     // ...off another orb (soft: they are ink, not billiard balls)
+const DOCK_SPEED = 180;     // thrown at the main orb faster than this (px/s) and it docks
+const MAX_THROW = 2400;     // fastest throw (px/s)
+
+// how fast the pointer was moving just before the orb was let go (px/s)
+function throwVelocity(c) {
+  const s = c && c.samples;
+  if (!s || s.length < 2) return { x: 0, y: 0 };
+  const last = s[s.length - 1];
+  if (performance.now() - last.t > 90) return { x: 0, y: 0 }; // it stopped before letting go: no throw
+  const first = s[0];
+  const dt = (last.t - first.t) / 1000;
+  if (dt < 0.01) return { x: 0, y: 0 };
+  let vx = (last.x - first.x) / dt;
+  let vy = (last.y - first.y) / dt;
+  const sp = Math.hypot(vx, vy);
+  if (sp > MAX_THROW) { vx *= MAX_THROW / sp; vy *= MAX_THROW / sp; }
+  return { x: vx, y: vy };
+}
+// JELLY: each orb's shape trails its motion like a soft body. `st` is a stretch vector (direction =
+// the way it's being pulled, length = how much) that a springy, slightly under-damped system
+// chases, so a quick stop makes the orb overshoot and wobble before settling.
+const jelly = PROJECTS.map(() => ({ x: 0, y: 0, vx: 0, vy: 0, px: 0, py: 0, sx: 0, sy: 0, ok: false }));
+const JELLY_MAX = 0.45;   // how far a very fast orb can stretch (0.45 = 45% longer)
+const JELLY_SPEED = 700;  // px/s at which it's stretched half of that
+const JELLY_K = 140;      // spring stiffness (higher = snappier)
+const JELLY_C = 10;       // damping (lower = more wobble)
+// CELL DIVISION: as a project orb leaves the main orb, a strand of ink stays attached like pulled gum.
+// It thins in the middle as the orb travels, then its two halves let go and slide back into their orbs.
+const NECK_ROOT = 0.55;  // strand thickness where it meets an orb, as a share of the smaller orb's radius
+const THREAD = 3.5;      // px: how thin the strand gets just before it snaps (kept thick enough that it never pinches to a point)
+const NECK_SNAP = 0.72;  // how far along its trip (0..1) the orb gets before the strand snaps
+const NECK_RECOIL = 420; // ms for the two snapped halves to slide back into their orbs
+const FLOAT_GAP = CELL + 40; // when the orbs spread out they start at least this far apart (center to center)
+const BOTTOM_CLEAR = 60;     // orbs stay this far above the bottom edge (clear of the toggle and the clock)
+const MIN_SPREAD = 200;      // GUARANTEED minimum distance between any two orbs' centers whenever they spread out
+                             // (any number of orbs: if the screen is too small for it, it shrinks only as far as it must)
+const TOUCH_GAP = CELL + 2;  // orbs only resist each other once their surfaces touch; nearer than FLOAT_GAP they melt together with a neck of ink
+const NECK_REACH = 55;       // how close (beyond touching) two orbs start leaning toward each other
+const MAIN_GAP = 112;        // ...and this far from the main orb (closer than DOCK_RADIUS means docking)
+
+function layoutCells() {
+  let start, step, radius;
+
+  if (inline) {
+    start = -90;      // first page straight above the orb
+    step = 360 / N;   // 72° apart
+    radius = N > 1 ? Math.max(128, MIN_SPREAD / (2 * Math.sin(Math.PI / N))) : 128; // the ring is wide enough for MIN_SPREAD
+  } else {
+    const [from, to] = ARCS[pos];
+    step = N > 1 ? (to - from) / (N - 1) : 0;
+    start = N > 1 ? from : (from + to) / 2; // a single orb sits in the middle of the arc
+    // Narrow arcs need a bigger radius so neighbouring cells don't touch:
+    // chord between neighbours = 2 * r * sin(step / 2), and we want
+    // chord >= CELL + GAP.
+    const halfStep = (Math.abs(step) / 2) * (Math.PI / 180);
+    radius = N > 1 ? Math.max(132, Math.max(CELL + GAP, MIN_SPREAD) / (2 * Math.sin(halfStep))) : 150;
+  }
+
+  const links = wrap.querySelectorAll(".labels li");
+  for (let i = 0; i < N; i++) {
+    const angle = ((start + step * i) * Math.PI) / 180;
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius;
+    cellPos[i] = { x, y };
+    home[i] = { x, y }; // (re)laying out the ring puts every orb back on its slot
+    spot[i] = { x, y };
+    links[i].style.setProperty("--x", x.toFixed(1) + "px"); // labels use CSS
+    links[i].style.setProperty("--y", y.toFixed(1) + "px");
+  }
+  placeDetail();
+}
+
+// The details open toward the middle of the page: below a top orb, above a bottom
+// orb, and lined up with the orb's own edge so they never run off the screen.
+function placeDetail() {
+  const [row, col] = inline ? ["top", "center"] : pos.split("-");
+  detail.dataset.v = row === "top" ? "below" : "above";
+  detail.dataset.h = col;
+}
+layoutCells();
+
+// ----- Open / close -----
+function setOpen(open) {
+  wrap.classList.toggle("is-open", open);
+  orb.setAttribute("aria-expanded", String(open));
+  // Every time the orbs spread out (the first time included) they go to fresh random places,
+  // far enough from the main orb for the gum strand to stretch and snap.
+  if (open) scatterHomes();
+  startCells(open);
+  syncHeader();
+  syncHint();
+  wake();
+}
+const isOpen = () => wrap.classList.contains("is-open");
+
+// ----- Animation state -----
+// p = how far out a cell is: 0 = hidden inside the orb, 1 = at its spot on the ring
+const cellAnim = PROJECTS.map(() => ({ p: 0, from: 0, to: 0, start: 0, dur: 1, opening: false }));
+const hoverScale = PROJECTS.map(() => 1);
+const nlean = PROJECTS.map(() => ({ x: 0, y: 0 })); // how far each orb reaches toward a close neighbour
+let blobScale = 1;
+let dripVis = 0; // how strongly the projects are "dripping" into the main orb (0..1), see the frame loop
+let gulp = 0;    // the main orb swells a touch as it swallows a drip
+// One drip at a time, at random moments: after each one, the next comes 10 to 30 seconds later.
+const DRIP_GAP_MIN = 10;  // seconds: the soonest the next drip can start after the last one ended
+const DRIP_GAP_MAX = 30;  // seconds: the latest
+const DRIP_FIRST = 2;     // seconds after the orbs come out before the first drip (if the gap allows)
+const DRIP_DUR = 4;       // seconds one drip takes, bud to swallow
+const drip = { k: -1, start: 0, next: -1, lastK: -1, lastEnd: -Infinity };
+const DRIP_STILL = 3;     // seconds an orb must have sat still (just its gentle drift) before it can drip
+const STILL_SPEED = 30;   // px/s: anything faster than the drift counts as moving (dragged, thrown, gliding)
+const stillSince = PROJECTS.map(() => 0); // real seconds when each orb last moved
+let orbHovered = false;
+let hoveredCell = -1;
+let lastFrame = performance.now();
+let lastDraw = 0;
+let busy = true;
+const wake = () => { busy = true; }; // go back to full frame rate (idle draws at ~30fps)
+
+// Kick off every cell's trip: they bud off one after another when opening,
+// and return in reverse order when closing.
+function startCells(open) {
+  const now = performance.now();
+  cellAnim.forEach((c, i) => {
+    c.from = c.p;
+    c.to = open ? 1 : 0;
+    c.opening = open;
+    c.start = now + (reduceMotion ? 0 : open ? 0 : (N - 1 - i) * 45);
+    c.dur = reduceMotion ? 1 : open ? 1600 : 520;
+    c.snapAt = 0; // when this orb's gum strand snapped (0 = not yet)
+  });
+}
+
+// =====================================================================
+// DOCKING: drag a project orb onto the main orb (or just tap it) and the main
+// orb swallows it; the project's details appear beside it. Tap the main orb to
+// let it go and bring the other projects back.
+//  held[i]: where a finger is holding orb i (x, y from the main orb's center),
+//           w = how much that grip overrides its normal spot, dock = how far it
+//           has melted into the main orb.
+// =====================================================================
+const DOCK_RADIUS = 72; // let go this close to the main orb's center and it docks
+const held = PROJECTS.map(() => ({ x: 0, y: 0, tx: 0, ty: 0, w: 0, tw: 0, dock: 0, tdock: 0 }));
+let carry = null;   // the orb being dragged right now: { i, id, sx, sy, moved }
+let docked = -1;    // index of the docked project, or -1
+let nearDock = false;
+try { localStorage.removeItem("dock-hint-seen"); } catch (e) {} // an older version remembered this forever
+
+// VISUAL CUES that something happens in the middle. Until a project has been docked in this
+// visit: (1) a text hint shows under the orbs, and (2) drips of ink run from the projects into
+// the main orb (see the frame loop).
+let dockedThisVisit = false;
+
+// The header says where you are: the docked project's name, "projects" while the orbs are out
+// (that screen is the projects page), and your name otherwise.
+function syncHeader() {
+  if (!nameMorph) return;
+  nameMorph.to(docked >= 0 ? PROJECTS[docked].name : isOpen() ? "projects" : NAME_TEXT);
+}
+
+// Which hint fits right now (or none), and melt into it. The opening hint shows until a
+// project has been docked once this visit; the drag hints show during every drag.
+function syncHint() {
+  let key = null;
+  if (carry && carry.moved) key = nearDock ? "near" : "carry";
+  else if (isOpen() && docked < 0 && !dockedThisVisit) key = "idle";
+  const was = wrap.classList.contains("hint-on");
+  if (key) {
+    if (was) hintMorph.to(HINTS[key]);
+    else hintMorph.set(HINTS[key]); // (it's invisible, so no need to melt)
+  }
+  wrap.classList.toggle("hint-wait", !!key && key === "idle" && !was); // the first hint waits for the orbs to come out
+  wrap.classList.toggle("hint-on", !!key);
+}
+
+function dock(i, fromKeyboard) {
+  const h = held[i];
+  // start the melt from wherever the orb is right now (on its ring spot, or in a finger)
+  h.x = cur[i].x;
+  h.y = cur[i].y;
+  h.w = 1;
+  h.tw = 1;
+  h.tx = h.ty = 0;
+  h.tdock = 1;
+  docked = i;
+  nearDock = false;
+
+  const p = PROJECTS[i];
+  dTitle.textContent = p.name;
+  dMeta.textContent = p.role + " \u00b7 " + p.year;
+  dSum.textContent = p.summary;
+  dLink.href = p.href;
+  wrap.classList.add("is-docked");
+  orb.setAttribute("aria-label", canExpand ? "Open " + p.name : "Release " + p.name + " and show all projects");
+
+  dockedThisVisit = true; // they've found it: no more hints or drips this visit
+  wrap.classList.add("hint-seen");
+  setOpen(false); // the other orbs fold back into the main one
+  syncHint();
+  // the labels are about to vanish, so a keyboard user's focus moves to the main orb
+  // (a finger or mouse needs no focus, and would just get a focus ring)
+  if (fromKeyboard) orb.focus({ preventScroll: true });
+}
+
+function undock(reopen) {
+  if (docked < 0) return;
+  collapse(true); // the whole card is fading away anyway, so no slide
+  const h = held[docked];
+  h.tw = 0;
+  h.tdock = 0;
+  docked = -1;
+  wrap.classList.remove("is-docked");
+  orb.setAttribute("aria-label", inline ? "Projects" : "Projects. Drag to move.");
+  if (reopen) setOpen(true);
+  syncHeader();
+  syncHint();
+  wake();
+}
+
+// EXPANDING: tap the docked orb and it swells into a rectangle that spans the screen
+// (the shader draws it, blended with the orb so it flows out of it), while the
+// project's details slide down to the bottom edge. Tap the panel to fold it back.
+const ex = { t: 0, on: false }; // t = progress 0..1 (eased in the frame loop)
+const canExpand = !!field.gl;   // needs the shader; without WebGL a tap just releases the project
+
+// The card moves between two layouts (under the orb / along the panel's bottom edge). Measure
+// both and slide it from one to the other (FLIP), fading in so the re-flowed text doesn't jump.
+function slideCard(before) {
+  const after = dCard.getBoundingClientRect();
+  const dx = before.left - after.left;
+  const dy = before.top - after.top;
+  dCard.classList.add("flip");
+  const a = dCard.animate(
+    [
+      { transform: `translate(${dx}px, ${dy}px)`, opacity: 0 },
+      { opacity: 1, offset: 0.35 },
+      { transform: "none", opacity: 1 },
+    ],
+    { duration: reduceMotion ? 1 : 760, easing: "cubic-bezier(0.65, 0, 0.25, 1)" }
+  );
+  a.onfinish = a.oncancel = () => dCard.classList.remove("flip");
+}
+
+function expand() {
+  if (docked < 0 || ex.on || !canExpand) return;
+  const before = dCard.getBoundingClientRect();
+  ex.on = true;
+  wrap.classList.add("is-expanded");
+  // A touch tap is followed by a synthetic click on whatever is under the finger. Keep the
+  // new panel inert for a moment so that click can't land on it and fold it straight back.
+  wrap.classList.add("is-settling");
+  clearTimeout(ex.settle);
+  ex.settle = setTimeout(() => wrap.classList.remove("is-settling"), 450);
+  orb.setAttribute("aria-label", "Close " + PROJECTS[docked].name);
+  slideCard(before);
+  syncHint();
+  wake();
+}
+
+function collapse(skipSlide) {
+  if (!ex.on) return;
+  const before = dCard.getBoundingClientRect();
+  ex.on = false;
+  wrap.classList.remove("is-expanded");
+  if (docked >= 0) orb.setAttribute("aria-label", "Open " + PROJECTS[docked].name);
+  if (!skipSlide) slideCard(before);
+  syncHint();
+  wake();
+}
+
+// the docked orb's tap / Enter: swell open, or (without WebGL) just let the project go
+function toggleDocked() {
+  if (!canExpand) undock(true);
+  else if (ex.on) collapse();
+  else expand();
+}
+panel.addEventListener("click", () => collapse());
+dCard.addEventListener("click", (e) => {
+  if (ex.on && !(e.target instanceof Element && e.target.closest("a"))) collapse();
+});
+
+// Press an orb: a small move is a drag (it follows the finger), no move is a tap.
+labels.addEventListener("pointerdown", (e) => {
+  const a = e.target instanceof Element && e.target.closest("a");
+  if (!a || (e.pointerType === "mouse" && e.button !== 0)) return;
+  carry = { i: [...labels.children].indexOf(a.parentNode), id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false };
+  a.setPointerCapture(e.pointerId);
+});
+
+labels.addEventListener("pointermove", (e) => {
+  if (!carry || e.pointerId !== carry.id) return;
+  if (!carry.moved) {
+    if (Math.hypot(e.clientX - carry.sx, e.clientY - carry.sy) < DRAG_THRESHOLD) return;
+    carry.moved = true;
+    wrap.classList.add("is-carrying");
+    haptic("pick");
+  }
+  const r = orb.getBoundingClientRect();
+  const h = held[carry.i];
+  h.x = e.clientX - (r.left + r.width / 2);
+  h.y = e.clientY - (r.top + r.height / 2);
+  h.tw = 1;
+  // remember the last ~120ms of movement, to know how hard it's thrown on release
+  const nowMs = performance.now();
+  if (!carry.samples) carry.samples = [];
+  carry.samples.push({ t: nowMs, x: e.clientX, y: e.clientY });
+  while (carry.samples.length > 2 && nowMs - carry.samples[0].t > 120) carry.samples.shift();
+  flying[carry.i] = false; // picking an orb up stops whatever it was doing
+  vel[carry.i].x = vel[carry.i].y = 0;
+  const wasNear = nearDock;
+  nearDock = Math.hypot(h.x, h.y) < DOCK_RADIUS;
+  if (nearDock && !wasNear) haptic("near");
+  if (nearDock !== wasNear || carry.samples.length === 1) syncHint(); // (first move of a drag, or crossing the edge)
+  wake();
+});
+
+// Give every orb a new random home (used each time the orbs spread out again after being gathered):
+// somewhere on screen, clear of the main orb and of each other. If the orbs are still mostly out
+// (opened again mid-fold) they glide to the new places; if they're tucked away they just appear there.
+function scatterHomes() {
+  const r = orb.getBoundingClientRect();
+  const ocx = r.left + r.width / 2;
+  const ocy = r.top + r.height / 2;
+  let loX = CELL / 2 + 10 - ocx, hiX = W - CELL / 2 - 10 - ocx;
+  let loY = 70 + CELL / 2 - ocy, hiY = H - BOTTOM_CLEAR - CELL / 2 - ocy;
+  if (loX > hiX) loX = hiX = (loX + hiX) / 2;
+  if (loY > hiY) loY = hiY = (loY + hiY) / 2;
+  // while the hint line is showing, keep orbs from covering it (it sits ~198px above/below the orb)
+  let hintBox = null;
+  if (!dockedThisVisit) {
+    // measure the hint as it's actually laid out (its width depends on the wording and the screen)
+    const hintEl = detail.querySelector(".orb-hint");
+    const hw = (hintEl && hintEl.offsetWidth) || 280;
+    const hh = (hintEl && hintEl.offsetHeight) || 14;
+    const hy = detail.dataset.v === "above" ? -198 - hh / 2 : 198 + hh / 2; // the line's middle
+    const h = detail.dataset.h;
+    const hx0 = h === "left" ? -44 : h === "right" ? 44 - hw : -hw / 2;
+    const hx1 = hx0 + hw;
+    hintBox = { x0: hx0 - CELL / 2, x1: hx1 + CELL / 2, y0: hy - hh / 2 - CELL / 2 - 8, y1: hy + hh / 2 + CELL / 2 + 8 };
+  }
+  // The rule: every orb is at least `gap` from every other orb, and clear of the main orb.
+  // We aim for MIN_SPREAD. For each target we try random layouts, then "relax" the best near-miss
+  // (push any too-close pair apart, again and again). If even that can't satisfy the target (a small
+  // screen, many orbs), the target shrinks a little and we try again, so the spacing is always the
+  // largest the screen allows, up to MIN_SPREAD.
+  const inHint = (p) => hintBox && p.x > hintBox.x0 && p.x < hintBox.x1 && p.y > hintBox.y0 && p.y < hintBox.y1;
+  const mainMin = (gap) => Math.max(MAIN_GAP + 8, gap - 14); // (the main orb is smaller than a project orb)
+  const roomOf = (pts, gap) => {
+    let room = Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      room = Math.min(room, Math.hypot(pts[i].x, pts[i].y) - (mainMin(gap) - gap)); // as if the main orb were a neighbour
+      for (let j = i + 1; j < pts.length; j++) room = Math.min(room, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
+    }
+    return room;
+  };
+  const tryGap = (gap, useHint) => {
+    const maxR = Math.max(340, mainMin(gap) + 170);
+    const dmMin = mainMin(gap);
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const pts = [];
+      for (let i = 0; i < N; i++) {
+        let pick = null;
+        let pickRoom = -Infinity;
+        for (let tries = 0; tries < 60; tries++) {
+          const x = loX + Math.random() * (hiX - loX);
+          const y = loY + Math.random() * (hiY - loY);
+          const dm = Math.hypot(x, y);
+          if (dm < dmMin || dm > maxR) continue;
+          if (useHint && inHint({ x, y })) continue;
+          let room = Infinity;
+          for (const q of pts) room = Math.min(room, Math.hypot(x - q.x, y - q.y));
+          if (room > pickRoom) { pickRoom = room; pick = { x, y }; }
+          if (room >= gap) break; // a good spot: take it
+        }
+        pts.push(pick || { x: cellPos[i].x, y: cellPos[i].y });
+      }
+      let ok = roomOf(pts, gap) >= gap - 0.01;
+      if (!ok) {
+        // relax: push close pairs apart, keep off the main orb, stay on screen (and off the hint line)
+        for (let it = 0; it < 80 && !ok; it++) {
+          for (let i = 0; i < N; i++) {
+            for (let j = i + 1; j < N; j++) {
+              const dx = pts[j].x - pts[i].x;
+              const dy = pts[j].y - pts[i].y;
+              const d = Math.hypot(dx, dy) || 0.01;
+              if (d < gap) {
+                const push = (gap - d) / 2 + 0.05;
+                pts[i].x -= (dx / d) * push; pts[i].y -= (dy / d) * push;
+                pts[j].x += (dx / d) * push; pts[j].y += (dy / d) * push;
+              }
+            }
+            const dm = Math.hypot(pts[i].x, pts[i].y) || 0.01;
+            if (dm < dmMin) { pts[i].x *= dmMin / dm; pts[i].y *= dmMin / dm; }
+            if (useHint && inHint(pts[i])) {
+              // out of the hint box by the shortest way
+              const l = pts[i].x - hintBox.x0, rr = hintBox.x1 - pts[i].x, t = pts[i].y - hintBox.y0, b = hintBox.y1 - pts[i].y;
+              const m = Math.min(l, rr, t, b);
+              if (m === l) pts[i].x = hintBox.x0 - 0.5; else if (m === rr) pts[i].x = hintBox.x1 + 0.5;
+              else if (m === t) pts[i].y = hintBox.y0 - 0.5; else pts[i].y = hintBox.y1 + 0.5;
+            }
+            pts[i].x = Math.min(Math.max(pts[i].x, loX), hiX);
+            pts[i].y = Math.min(Math.max(pts[i].y, loY), hiY);
+          }
+          ok = roomOf(pts, gap) >= gap - 0.01 && !(useHint && pts.some(inHint));
+        }
+      }
+      if (ok) return pts;
+    }
+    return null;
+  };
+  let bestLayout = null;
+  for (let gap = MIN_SPREAD; gap >= TOUCH_GAP && !bestLayout; gap *= 0.94) bestLayout = tryGap(gap, !!hintBox);
+  for (let gap = MIN_SPREAD; gap >= TOUCH_GAP && !bestLayout; gap *= 0.94) bestLayout = tryGap(gap, false); // last resort: ignore the hint line
+  if (!bestLayout) bestLayout = cellPos.map((c) => ({ x: c.x, y: c.y })); // (a screen far too small: the ring)
+  const placed = bestLayout;
+  const tucked = cellAnim.every((c) => c.p < 0.05);
+  for (let i = 0; i < N; i++) {
+    home[i].x = placed[i].x;
+    home[i].y = placed[i].y;
+    if (tucked) { spot[i].x = placed[i].x; spot[i].y = placed[i].y; }
+    flying[i] = false;
+    vel[i].x = vel[i].y = 0;
+  }
+}
+
+// After an orb is dropped, shuffle the HOMES so nobody is left overlapping: the dropped orb stays
+// put and the others make way (never inside the main orb, always on screen).
+function settleHomes(fixed) {
+  const r = orb.getBoundingClientRect();
+  const ocx = r.left + r.width / 2;
+  const ocy = r.top + r.height / 2;
+  for (let pass = 0; pass < 8; pass++) {
+    for (let i = 0; i < N; i++) {
+      for (let j = i + 1; j < N; j++) {
+        const dx = home[j].x - home[i].x;
+        const dy = home[j].y - home[i].y;
+        const dist = Math.hypot(dx, dy) || 0.01;
+        if (dist >= TOUCH_GAP) continue;
+        const amt = TOUCH_GAP - dist;
+        const wi = i === fixed ? 0 : j === fixed ? 1 : 0.5;
+        const wj = j === fixed ? 0 : i === fixed ? 1 : 0.5;
+        home[i].x -= (dx / dist) * amt * wi;
+        home[i].y -= (dy / dist) * amt * wi;
+        home[j].x += (dx / dist) * amt * wj;
+        home[j].y += (dy / dist) * amt * wj;
+      }
+    }
+    for (let i = 0; i < N; i++) {
+      if (i === fixed) continue;
+      const dm = Math.hypot(home[i].x, home[i].y) || 0.01;
+      if (dm < MAIN_GAP) { home[i].x *= MAIN_GAP / dm; home[i].y *= MAIN_GAP / dm; }
+      home[i].x = Math.min(Math.max(home[i].x, CELL / 2 + 10 - ocx), W - CELL / 2 - 10 - ocx);
+      home[i].y = Math.min(Math.max(home[i].y, 70 + CELL / 2 - ocy), H - BOTTOM_CLEAR - CELL / 2 - ocy);
+    }
+  }
+}
+
+function letGo(e, cancelled) {
+  if (!carry || e.pointerId !== carry.id) return;
+  const { i, moved } = carry;
+  const tv = throwVelocity(carry);
+  carry = null;
+  wrap.classList.remove("is-carrying");
+  if (!cancelled && (!moved || nearDock)) { haptic("dock"); dock(i); } // a tap, or dropped on the orb
+  else {
+    // dropped elsewhere: it stays right there and goes on floating
+    const h = held[i];
+    if (moved) {
+      home[i].x = spot[i].x = h.x;
+      home[i].y = spot[i].y = h.y;
+      if (!cancelled && Math.hypot(tv.x, tv.y) > 80) {
+        vel[i].x = tv.x; // thrown: it carries on moving
+        vel[i].y = tv.y;
+        flying[i] = true;
+      } else {
+        settleHomes(i);
+      }
+    }
+    h.tw = 0;
+  }
+  nearDock = false;
+  syncHint();
+  wake();
+}
+labels.addEventListener("pointerup", (e) => letGo(e, false));
+labels.addEventListener("pointercancel", (e) => letGo(e, true));
+
+// Pointer taps are handled above, so a click here is either a keyboard press
+// (Enter on a focused orb, which has no pointer) or the tail of a drag. Both must not
+// follow the link; the keyboard press docks it. Ctrl/Cmd/Shift-click still opens normally.
+labels.addEventListener("click", (e) => {
+  const a = e.target instanceof Element && e.target.closest("a");
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  if (e.detail === 0) dock([...labels.children].indexOf(a.parentNode), true);
+});
+
+// =====================================================================
+// INTRO (landing page, once per visit): an ink drop falls from the top of the
+// screen into the middle and becomes the orb, and then the letters of your
+// name bleed in.
+// =====================================================================
+const nameEl = document.querySelector(".landing-name");
+const forceIntro = new URLSearchParams(location.search).has("intro");
+let seenIntro = false;
+try { seenIntro = !!sessionStorage.getItem("introSeen"); } catch (e) {}
+const playIntro = inline && !reduceMotion && (forceIntro || !seenIntro);
+const intro = { on: false, t0: 0 };
+
+if (nameEl) {
+  // split the name into letters so each can bleed in on its own
+  // (the letters live inside the name link)
+  const nameTarget = nameEl.querySelector(".name-link") || nameEl;
+  const text = nameTarget.textContent.trim();
+  nameTarget.setAttribute("aria-label", text);
+  nameTarget.textContent = "";
+  [...text].forEach((ch, i) => {
+    if (ch === " ") {
+      nameTarget.appendChild(document.createTextNode(" "));
+      return;
+    }
+    const s = document.createElement("span");
+    s.className = "ch";
+    s.setAttribute("aria-hidden", "true");
+    s.style.setProperty("--ci", i);
+    s.textContent = ch;
+    nameTarget.appendChild(s);
+  });
+}
+if (playIntro) {
+  intro.on = true;
+  intro.t0 = performance.now() + 250; // a short beat before it starts
+  setTimeout(() => root.classList.add("intro-play"), 250);
+  try { sessionStorage.setItem("introSeen", "1"); } catch (e) {}
+} else {
+  root.classList.remove("intro-pending");
+}
+
+// Your name in the header melts into the name of whichever project is docked, and back.
+// (The intro's letters move inside; the link's aria-label keeps reading your name.)
+const nameLink = nameEl && nameEl.querySelector(".name-link");
+const NAME_TEXT = nameLink ? nameLink.getAttribute("aria-label") || nameLink.textContent.trim() : "";
+if (nameLink) {
+  const host = document.createElement("span");
+  host.className = "name-morph";
+  host.setAttribute("aria-hidden", "true");
+  const txt = document.createElement("span");
+  txt.className = "name-text";
+  while (nameLink.firstChild) txt.appendChild(nameLink.firstChild);
+  host.appendChild(txt);
+  nameLink.appendChild(host);
+  nameMorph = new TextMorph(txt, host, { dur: 0.9, lockWidth: true });
+}
+
+
+// =====================================================================
+// PROJECT CARD HOVER (projects page): hover a card and ink spreads out from
+// your pointer across its image, with droplets leading the edge, and a
+// "view project" label appears. Move away and it draws back.
+// =====================================================================
+const cards = [];
+document.querySelectorAll(".project .photo").forEach((photo) => {
+  const card = {
+    photo,
+    link: photo.closest(".project"),
+    ink: null,
+    canvas: null,
+    label: null,
+    data: new Float32Array(MAX_SHAPES * 4),
+    reveal: 0,
+    target: 0,
+    cx: 0,
+    cy: 0,
+    w: 0,
+    h: 0,
+    seed: cards.length * 3.7,
+  };
+
+  const ensure = () => {
+    if (card.ink) return;
+    card.canvas = makeCanvas("card-ink");
+    card.label = document.createElement("span");
+    card.label.className = "card-label";
+    card.label.textContent = "view project →";
+    photo.append(card.canvas, card.label);
+    card.ink = new InkCanvas(card.canvas);
+  };
+  const measure = () => {
+    card.w = photo.clientWidth;
+    card.h = photo.clientHeight;
+    if (card.ink) card.ink.resize(card.w, card.h, Math.min(window.devicePixelRatio || 1, 2));
+  };
+  const toLocal = (e) => {
+    const r = photo.getBoundingClientRect();
+    card.cx = Math.min(r.width, Math.max(0, e.clientX - r.left));
+    card.cy = Math.min(r.height, Math.max(0, e.clientY - r.top));
+  };
+
+  card.link.addEventListener("pointerenter", (e) => {
+    if (reduceMotion || e.pointerType === "touch") return;
+    ensure();
+    measure();
+    toLocal(e);
+    card.target = 1;
+    card.canvas.style.display = "block";
+    wake();
+  });
+  card.link.addEventListener("pointermove", (e) => {
+    if (card.target === 1) toLocal(e);
+  });
+  card.link.addEventListener("pointerleave", () => {
+    card.target = 0;
+    wake();
+  });
+  card.measure = measure;
+  cards.push(card);
+});
+
+function updateCards(now, t, dt) {
+  const smooth = (rate) => 1 - Math.exp(-dt * rate);
+  for (const c of cards) {
+    if (!c.ink) continue;
+    const before = c.reveal;
+    c.reveal += (c.target - c.reveal) * smooth(c.target ? 5.5 : 7);
+    if (Math.abs(c.target - c.reveal) < 0.002) c.reveal = c.target;
+
+    if (c.reveal <= 0) {
+      if (before > 0) { c.ink.clear(); c.canvas.style.display = "none"; c.label.style.opacity = "0"; }
+      continue;
+    }
+    // the ink front grows from the pointer until it covers the whole image
+    const ox = c.cx - c.w / 2;
+    const oy = c.cy - c.h / 2;
+    const rMax = Math.hypot(Math.max(c.cx, c.w - c.cx), Math.max(c.cy, c.h - c.cy)) + 40;
+    const R = c.reveal * rMax;
+    c.data.fill(0);
+    setShape(c.data, 0, ox, oy, R, c.seed + 1);
+    // droplets just ahead of the front, so the edge melts and bulges as it spreads
+    const lead = Math.pow(Math.sin(Math.PI * Math.min(1, c.reveal)), 0.7);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + c.seed + t * 0.18;
+      const dist = R + 8 + 14 * Math.sin(t * 0.9 + k * 1.7);
+      const r = (5 + 8 * hash1(k * 3.1 + c.seed)) * lead;
+      setShape(c.data, 1 + k, ox + Math.cos(a) * dist, oy + Math.sin(a) * dist, r, c.seed + 2 + k);
+    }
+    c.ink.draw(c.data, t);
+    c.label.style.opacity = smoothstep(0.7, 0.95, c.reveal).toFixed(3);
+  }
+}
+const cardsBusy = () => cards.some((c) => c.ink && (c.reveal > 0 || c.target > 0));
+
+// ----- The frame loop -----
+let slowFrames = 0;
+let frames = 0;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  const t = reduceMotion ? 0 : (now / 1000) * INK.speed; // seconds; frozen if motion is reduced
+  const smooth = (rate) => 1 - Math.exp(-dt * rate); // frame-rate independent easing
+
+  // project cards animate on their own small canvases
+  updateCards(now, t, dt);
+
+  // When nothing is moving, draw at ~30fps instead of 60 (the drift is slow)
+  if (!busy && !cardsBusy() && now - lastDraw < 32) return;
+
+  // If the device can't keep up while busy, quietly lower the ink resolution
+  if (busy && lastDraw) {
+    frames++;
+    slowFrames += now - lastDraw > 26 ? 1 : 0;
+    if (frames >= 60) {
+      if (slowFrames > 36 && resScale > 0.55) {
+        resScale = Math.max(0.55, resScale * 0.8);
+        field.resize(W, H, resScale);
+      }
+      frames = 0;
+      slowFrames = 0;
+    }
+  }
+  lastDraw = now;
+
+  // --- where is everything? ---
+  const orbRect = orb.getBoundingClientRect();
+  const ox = orbRect.left + orbRect.width / 2;
+  const oy = orbRect.top + orbRect.height / 2;
+  const dragging = wrap.classList.contains("is-dragging");
+  const introT = intro.on ? (now - intro.t0) / 1000 : 99;
+  if (intro.on && introT > 2.6) {
+    intro.on = false;
+    root.classList.remove("intro-pending", "intro-play");
+  }
+
+  // --- the orb: drifts gently, pulses, swells on hover / shrinks when open ---
+  const w = (2 * Math.PI) / 9;
+  const driftX = 3 * Math.sin(w * t);
+  const driftY = -3.5 + 3.5 * Math.sin(w * t + 4);
+  // hovering grows it 10% on top of whatever size it has right now (like the project orbs), so it
+  // always reads as something you can click: gathered, with the projects out, or holding a project
+  const hoverGrow = orbHovered && !carry ? 1.1 : 1;
+  const target = dragging ? 1.2 : nearDock ? 1.3 : (docked >= 0 ? 1.2 : isOpen() ? 0.85 : 1) * hoverGrow;
+  blobScale += (target - blobScale) * smooth(9);
+  const pulse = 1 + 0.035 * (1 - Math.cos((2 * Math.PI * t) / 4.5));
+  // during the intro the orb is born when the falling drop lands
+  const orbIntro = introT < 0.85 ? 0 : easeOutBack(clamp01((introT - 0.85) / 0.55));
+
+
+  fieldData.fill(0);
+  const put = (i, x, y, r, seed) => setShape(fieldData, i, x - W / 2, y - H / 2, r, seed);
+
+  // the panel grows out of the orb: progress eases in and out, and the orb itself
+  // is absorbed into it once the rectangle has taken over
+  ex.t = clamp01(ex.t + (ex.on ? 1 : -1) * (reduceMotion ? 1 : dt / (ex.on ? 0.85 : 0.7)));
+  const e = easeInOut(ex.t);
+  const orbR = 28 * blobScale * pulse * orbIntro * (1 + 0.07 * gulp);
+
+  const orbCX = ox + driftX;
+  const orbCY = oy + driftY;
+  const orbDrawR = orbR * (1 - smoothstep(0.25, 0.7, e));
+  put(I_ORB, orbCX, orbCY, orbDrawR, 1);
+
+
+  if (ex.t > 0) {
+    const { pad, top, bottom } = panelGeom;
+    const rw = W - 2 * pad;
+    const rh = Math.max(0, H - top - bottom);
+    const start = orbR * 0.6; // begins hidden inside the orb
+    const eW = easeInOut(clamp01(e * 1.12)); // the width leads the height a little: more liquid
+    const hw = start + (rw / 2 - start) * eW;
+    const hh = start + (rh / 2 - start) * e;
+    const bx = ox + (pad + rw / 2 - ox) * e;
+    const by = oy + (top + rh / 2 - oy) * e;
+    const corner = Math.min(Math.min(hw, hh), start + (24 - start) * e);
+    field.box[0] = bx - W / 2;
+    field.box[1] = by - H / 2;
+    field.box[2] = hw;
+    field.box[3] = hh;
+    field.boxP[0] = corner;
+    field.boxP[1] = smoothstep(0, 0.2, e);
+  } else {
+    field.box[2] = 0; // no panel
+  }
+
+  // --- cells: travel between the orb's center and their spot on the ring.
+  //     The shader blends them with the orb, so a neck of ink stretches between
+  //     them and pinches off as they leave (and re-joins as they return). ---
+  // --- floating: drift around home, keep apart, keep on screen ---
+  const isHeld = (i) => carry && carry.moved && carry.i === i;
+  // where an orb's center may go: on screen, below the header and above the bottom edge
+  let loX = CELL / 2 + 10 - ox, hiX = W - CELL / 2 - 10 - ox;
+  let loY = 70 + CELL / 2 - oy, hiY = H - BOTTOM_CLEAR - CELL / 2 - oy;
+  if (loX > hiX) loX = hiX = (loX + hiX) / 2;
+  if (loY > hiY) loY = hiY = (loY + hiY) / 2;
+  const tv = carry && carry.moved ? throwVelocity(carry) : { x: 0, y: 0 };
+  let dockNow = -1;
+  for (let i = 0; i < N; i++) {
+    const s = spot[i];
+    if (isHeld(i)) { s.x = held[i].x; s.y = held[i].y; continue; }
+    if (flying[i]) {
+      // in flight: coast, lose speed to friction, bounce off the edges
+      const v = vel[i];
+      const decay = Math.exp(-FRICTION * dt);
+      v.x *= decay;
+      v.y *= decay;
+      s.x += v.x * dt;
+      s.y += v.y * dt;
+      if (s.x < loX) { s.x = loX; v.x = Math.abs(v.x) * BOUNCE_WALL; }
+      else if (s.x > hiX) { s.x = hiX; v.x = -Math.abs(v.x) * BOUNCE_WALL; }
+      if (s.y < loY) { s.y = loY; v.y = Math.abs(v.y) * BOUNCE_WALL; }
+      else if (s.y > hiY) { s.y = hiY; v.y = -Math.abs(v.y) * BOUNCE_WALL; }
+      if (Math.hypot(v.x, v.y) < REST_SPEED) {
+        // it has come to rest: this is its new home, and it floats gently from here
+        flying[i] = false;
+        v.x = v.y = 0;
+        home[i].x = s.x;
+        home[i].y = s.y;
+        settleHomes(i);
+      }
+      continue;
+    }
+    const d = DRIFT[i];
+    const tx = home[i].x + d.ax * Math.sin(t * d.a1 + d.ph) + 4 * Math.sin(t * d.a2 + d.ph * 1.7);
+    const ty = home[i].y + d.ay * Math.sin(t * d.b1 + d.ph * 1.3) + 4 * Math.sin(t * d.b2 + d.ph * 0.6);
+    s.x += (tx - s.x) * smooth(5);
+    s.y += (ty - s.y) * smooth(5);
+  }
+  // Separation (two passes so three orbs in a huddle all settle): orbs can touch and melt together
+  // like ink but not sit on top of each other, and they keep off the main orb.
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < N; i++) {
+      for (let j = i + 1; j < N; j++) {
+        const dx = spot[j].x - spot[i].x;
+        const dy = spot[j].y - spot[i].y;
+        const dist = Math.hypot(dx, dy) || 0.01;
+        if (dist >= TOUCH_GAP) continue;
+        const amt = TOUCH_GAP - dist;
+        const wi = isHeld(i) ? 0 : isHeld(j) ? 1 : 0.5; // a carried orb isn't pushed: the others make way
+        const wj = isHeld(j) ? 0 : isHeld(i) ? 1 : 0.5;
+        if (pass === 0) {
+          // a collision: swap momentum along the line between them (a carried orb hits like a heavy one)
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const vi = isHeld(i) ? tv : vel[i];
+          const vj = isHeld(j) ? tv : vel[j];
+          const approach = (vj.x - vi.x) * nx + (vj.y - vi.y) * ny; // negative = moving toward each other
+          if (approach < 0) {
+            if (approach < -250) haptic("bump"); // only a real knock, not two orbs settling together
+            const J = -(1 + BOUNCE_ORB) * approach;
+            if (wi) { vel[i].x -= nx * J * wi; vel[i].y -= ny * J * wi; }
+            if (wj) { vel[j].x += nx * J * wj; vel[j].y += ny * J * wj; }
+            if (wi && Math.hypot(vel[i].x, vel[i].y) > 25) flying[i] = true;
+            if (wj && Math.hypot(vel[j].x, vel[j].y) > 25) flying[j] = true;
+          }
+        }
+        spot[i].x -= (dx / dist) * amt * wi;
+        spot[i].y -= (dy / dist) * amt * wi;
+        spot[j].x += (dx / dist) * amt * wj;
+        spot[j].y += (dy / dist) * amt * wj;
+      }
+      if (isHeld(i)) continue;
+      const dm = Math.hypot(spot[i].x, spot[i].y) || 0.01;
+      if (dm < MAIN_GAP) {
+        if (pass === 0 && flying[i]) {
+          const nx = spot[i].x / dm;
+          const ny = spot[i].y / dm;
+          const vn = vel[i].x * nx + vel[i].y * ny; // negative = heading for the main orb
+          if (vn < 0) {
+            if (-vn > DOCK_SPEED && isOpen() && docked < 0 && dockNow < 0) dockNow = i; // thrown at the center: docks
+            else { vel[i].x -= (1.6) * vn * nx; vel[i].y -= (1.6) * vn * ny; }           // otherwise it bounces off
+          }
+        }
+        const push = (MAIN_GAP - dm) * (pass ? 1 : smooth(14)); // eased on the first pass so a near-miss doesn't pop
+        spot[i].x += (spot[i].x / dm) * push;
+        spot[i].y += (spot[i].y / dm) * push;
+      }
+    }
+  }
+  for (let i = 0; i < N; i++) {
+    if (isHeld(i)) continue;
+    spot[i].x = Math.min(Math.max(spot[i].x, loX), hiX);
+    spot[i].y = Math.min(Math.max(spot[i].y, loY), hiY);
+  }
+  if (dockNow >= 0) {
+    flying[dockNow] = false;
+    vel[dockNow].x = vel[dockNow].y = 0;
+    haptic("dock");
+    dock(dockNow);
+  }
+
+  let cellsMoving = flying.some(Boolean); // coasting orbs need full-rate frames
+  cellAnim.forEach((c, i) => {
+    let p;
+    if (now < c.start) {
+      p = c.from;
+    } else {
+      const q = Math.min(1, (now - c.start) / c.dur);
+      p = c.from + (c.to - c.from) * (c.opening ? easeOutBack(q * q * (3 - 2 * q)) : easeInCubic(q));
+    }
+    if (now < c.start + c.dur) cellsMoving = true;
+    c.p = p;
+    // a finger (or a dock) can hold the cell away from its normal spot
+    const h = held[i];
+    h.w += (h.tw - h.w) * smooth(22);
+    h.dock += (h.tdock - h.dock) * smooth(6);
+    h.x += (h.tx - h.x) * (h.tdock ? smooth(14) : 0); // docking pulls it to the orb's center
+    h.y += (h.ty - h.y) * (h.tdock ? smooth(14) : 0);
+    if (h.tw === 0 && h.w < 0.003) h.w = 0;
+    if (Math.abs(h.w - h.tw) > 0.004 || Math.abs(h.dock - h.tdock) > 0.004) cellsMoving = true;
+    field.ta[1 + i] = smoothstep(0.6, 0.95, p) * (1 - h.dock); // the name appears once the cell has mostly separated
+    hoverScale[i] += ((hoveredCell === i ? 1.1 : 1) - hoverScale[i]) * smooth(14);
+    // parked cells (p near 0) shrink to nothing so they don't fatten the orb they hide in
+    const grow = clamp01(p / 0.14);
+    const radius = (CELL / 2) * (0.35 + 0.65 * p) * hoverScale[i] * grow * grow * (3 - 2 * grow) * (1 - h.dock);
+    // close neighbours reach toward each other:
+    // the ink bulges across the gap and a neck forms before they even touch
+    let nx = 0;
+    let ny = 0;
+    if (p > 0.9 && !reduceMotion && !(carry && carry.moved && carry.i === i)) {
+      for (let k = 0; k < N; k++) {
+        if (k === i || cellAnim[k].p < 0.9) continue;
+        const ddx = spot[k].x - spot[i].x;
+        const ddy = spot[k].y - spot[i].y;
+        const dd = Math.hypot(ddx, ddy) || 0.01;
+        const w = smoothstep(TOUCH_GAP + NECK_REACH, TOUCH_GAP, dd) * 9;
+        nx += (ddx / dd) * w;
+        ny += (ddy / dd) * w;
+      }
+    }
+    nlean[i].x += (nx - nlean[i].x) * smooth(10);
+    nlean[i].y += (ny - nlean[i].y) * smooth(10);
+    if (Math.abs(nx - nlean[i].x) + Math.abs(ny - nlean[i].y) > 0.05) cellsMoving = true;
+    const cx = spot[i].x * p * (1 - h.w) + h.x * h.w + nlean[i].x;
+    const cy = spot[i].y * p * (1 - h.w) + h.y * h.w + nlean[i].y;
+    // jelly: how fast is this orb moving on screen? (this covers dragging, flying, drifting and popping out)
+    const jl = jelly[i];
+    if (jl.ok && dt > 0.001) {
+      const ivx = (cx - jl.px) / dt;
+      const ivy = (cy - jl.py) / dt;
+      jl.sx += (ivx - jl.sx) * smooth(20);
+      jl.sy += (ivy - jl.sy) * smooth(20);
+    }
+    jl.px = cx;
+    jl.py = cy;
+    jl.ok = true;
+    const speedNow = Math.hypot(jl.sx, jl.sy);
+    // remember when this orb last moved (more than its gentle drift), so it only drips once it has settled
+    if (speedNow > STILL_SPEED || p < 0.98 || h.w > 0.01 || flying[i]) stillSince[i] = now / 1000;
+    // (less of it while dividing off: the gum strand does the stretching then, and the orb stays round)
+    const pull = reduceMotion ? 0 : ((JELLY_MAX * speedNow) / (speedNow + JELLY_SPEED)) * (c.opening && p < 0.98 ? 0.35 : 1);
+    let tx2 = speedNow > 1 ? (jl.sx / speedNow) * pull : 0;
+    let ty2 = speedNow > 1 ? (jl.sy / speedNow) * pull : 0;
+    // cell division: the gum strand back to the main orb (only while opening, and not while held)
+    const nk = i * 4;
+    if (c.opening && p >= NECK_SNAP && !c.snapAt) c.snapAt = now;
+    const recoil = c.snapAt ? clamp01((now - c.snapAt) / NECK_RECOIL) : 0;
+    if (!reduceMotion && c.opening && p > 0.02 && recoil < 1 && h.w < 0.01 && h.dock < 0.01) {
+      const root = NECK_ROOT * Math.min(orbR, radius);
+      const u = clamp01((p - 0.12) / (NECK_SNAP - 0.12)); // 0..1 on the way to the snap
+      // it thins quickly at first, then hangs on as a thread until it gives way
+      field.neck[nk] = (root * 0.85 - THREAD) * Math.pow(1 - u, 2.2) + THREAD;
+      field.neck[nk + 1] = root;
+      // after the snap the two halves slide apart and back into their orbs, easing in and out (no jolt)
+      const back = recoil * recoil * (3 - 2 * recoil);
+      field.neck[nk + 3] = back;
+      field.neck[nk + 2] = smoothstep(0.02, 0.12, p) * (1 - smoothstep(0.75, 1, recoil));
+      cellsMoving = true;
+    } else {
+      field.neck[nk + 2] = 0;
+    }
+    // a damped spring toward that stretch (a few small steps keep it stable on a slow frame)
+    const sub = Math.max(1, Math.ceil(dt / 0.008));
+    const h2 = dt / sub;
+    for (let q = 0; q < sub; q++) {
+      jl.vx += (JELLY_K * (tx2 - jl.x) - JELLY_C * jl.vx) * h2;
+      jl.vy += (JELLY_K * (ty2 - jl.y) - JELLY_C * jl.vy) * h2;
+      jl.x += jl.vx * h2;
+      jl.y += jl.vy * h2;
+    }
+    const mag = Math.hypot(jl.x, jl.y);
+    const amount = Math.min(1, mag);
+    const dslot = (1 + i) * 4;
+    if (amount > 0.003) {
+      field.def[dslot] = jl.x / mag; // (the shader wants a direction of length 1)
+      field.def[dslot + 1] = jl.y / mag;
+      field.def[dslot + 2] = amount;
+      if (amount > 0.01 || Math.hypot(jl.vx, jl.vy) > 0.05) cellsMoving = true; // keep drawing while it wobbles
+    } else {
+      field.def[dslot + 2] = 0;
+    }
+    cur[i].x = cx;
+    cur[i].y = cy;
+    // the clickable label follows its orb
+    const lp = liPos[i];
+    if (Math.abs(cx - lp.x) > 0.25 || Math.abs(cy - lp.y) > 0.25) {
+      lp.x = cx;
+      lp.y = cy;
+      labelItems[i].style.setProperty("--x", cx.toFixed(1) + "px");
+      labelItems[i].style.setProperty("--y", cy.toFixed(1) + "px");
+    }
+    put(I_CELL + i, ox + cx, oy + cy, Math.max(0, radius) * orbIntro, 2 + i * 3.1);
+  });
+
+  // --- intro: the falling drop (uses the drop slots) ---
+  if (introT < 0.95) {
+    const fall = (tt) => {
+      const q = clamp01(tt / 0.85);
+      return -50 + (oy + driftY + 50) * q * q; // speeds up like gravity
+    };
+    const gone = 1 - smoothstep(0.82, 0.9, introT);
+    put(I_DROP, ox, fall(introT), 11 * gone, 70);
+    [8, 6, 4].forEach((r, k) => {
+      put(I_DROP + 1 + k, ox, fall(Math.max(0, introT - 0.05 * (k + 1))), r * gone, 71 + k);
+    });
+  }
+
+  // --- drips: now and then, at random, a small bead of ink buds off a project orb on the side
+  //     facing the main orb, rolls across, and is swallowed by it (the main orb swells a touch).
+  //     It quietly shows which way things go: into the middle.
+  //     It stops once a project has been docked this visit: by then they know. ---
+  if (!reduceMotion) {
+    const dripOn = isOpen() && docked < 0 && ex.t < 0.001 && !carry && !dockedThisVisit;
+    dripVis += ((dripOn ? 1 : 0) - dripVis) * smooth(dripOn ? 1.5 : 6);
+    const sec = now / 1000; // real seconds (not slowed like t)
+    const ready = (k) => cellAnim[k].p > 0.98 && held[k].w < 0.01 && !flying[k];
+    const settled = (k) => ready(k) && sec - stillSince[k] >= DRIP_STILL;
+    const endDrip = () => {
+      drip.lastK = drip.k;
+      drip.k = -1;
+      drip.lastEnd = sec;
+      drip.next = sec + DRIP_GAP_MIN + Math.random() * (DRIP_GAP_MAX - DRIP_GAP_MIN);
+    };
+    if (!dripOn) {
+      if (drip.k >= 0 && dripVis < 0.01) endDrip(); // put away mid-drip: it counts as the last one
+      drip.next = -1;                               // reschedule when the orbs are out again
+    } else {
+      if (drip.next < 0) drip.next = Math.max(sec + DRIP_FIRST, drip.lastEnd + DRIP_GAP_MIN);
+      if (drip.k < 0 && sec >= drip.next) {
+        // pick a random orb that has sat still for DRIP_STILL seconds, not the same one as last time if
+        // there's a choice (if none has, wait: the drip comes as soon as one has settled)
+        let pool = [];
+        for (let k = 0; k < N; k++) if (settled(k)) pool.push(k);
+        if (pool.length > 1) pool = pool.filter((k) => k !== drip.lastK);
+        if (pool.length) {
+          drip.k = pool[Math.floor(Math.random() * pool.length)];
+          drip.start = sec;
+        }
+      }
+      if (drip.k >= 0 && (!ready(drip.k) || sec - stillSince[drip.k] < 0.001 || sec - drip.start >= DRIP_DUR)) endDrip(); // done, or its orb got moved
+    }
+    let g = 0;
+    for (let k = 0; k < N; k++) {
+      let x = 0, y = 0, r = 0;
+      if (k === drip.k && dripVis > 0.01) {
+        const u = Math.min(1, (sec - drip.start) / DRIP_DUR);
+        const cx0 = ox + cur[k].x, cy0 = oy + cur[k].y;
+        const dx = orbCX - cx0, dy = orbCY - cy0;
+        const L = Math.hypot(dx, dy) || 1;
+        const ux = dx / L, uy = dy / L;
+        const cr = (CELL / 2) * hoverScale[k];
+        const DR = 6.5; // drip radius
+        // four waypoints along the line between the two orbs
+        const sIn = cr * 0.5, sOut = cr + DR + 3, eIn = L - orbDrawR - DR - 3, eEnd = L;
+        let s;
+        if (u < 0.32) {                   // budding: swells out of the project orb, still joined by a neck
+          const q = smoothstep(0, 1, u / 0.32);
+          s = sIn + (sOut - sIn) * q;
+          r = DR * q; // from nothing, so the orb's outline doesn't jump when it starts
+        } else if (u < 0.8) {             // rolling across
+          const q = easeInOut((u - 0.32) / 0.48);
+          s = sOut + (eIn - sOut) * q;
+          r = DR * (1 - 0.15 * Math.sin(Math.PI * q));
+        } else {                          // swallowed: a neck forms, then it melts in
+          const q = (u - 0.8) / 0.2;
+          s = eIn + (eEnd - eIn) * q * q;
+          r = DR * (1 - q);
+          g = Math.max(g, Math.sin(Math.PI * q));
+        }
+        if (eIn > sOut) { // only when the orbs are far enough apart for a drip to make sense
+          x = cx0 + ux * s;
+          y = cy0 + uy * s;
+          r *= dripVis;
+        } else r = 0;
+      }
+      put(I_DRIP + k, x, y, r, 90 + k * 1.3);
+    }
+    gulp += (g * dripVis - gulp) * smooth(10);
+  }
+
+  field.draw(fieldData, t);
+
+  // Are we at rest? If so the loop drops to ~30fps until something wakes it.
+  busy =
+    dragging ||
+    carry ||
+    ex.t !== (ex.on ? 1 : 0) ||
+    cellsMoving ||
+    drip.k >= 0 ||
+    Math.abs(dripVis - (isOpen() && docked < 0 && !dockedThisVisit ? 1 : 0)) > 0.01 ||
+    introT < 99 ||
+    Math.abs(blobScale - target) > 0.004 ||
+    hoverScale.some((h, i) => Math.abs(h - (hoveredCell === i ? 1.1 : 1)) > 0.004);
+}
+requestAnimationFrame(frame);
+
+orb.addEventListener("pointerenter", () => { orbHovered = true; wake(); });
+orb.addEventListener("pointerleave", () => { orbHovered = false; wake(); });
+labels.addEventListener("pointerover", (e) => {
+  const li = e.target.closest("li");
+  hoveredCell = li ? [...labels.children].indexOf(li) : -1;
+  wake();
+});
+labels.addEventListener("pointerleave", () => { hoveredCell = -1; wake(); });
+
+addEventListener("resize", () => {
+  sizeField();
+  cards.forEach((c) => c.measure());
+  wake();
+});
+
+// ----- Snap to an anchor with a smooth slide (FLIP) -----
+// FLIP = First, Last, Invert, Play: measure the old spot, jump to the new
+// spot, then animate from the old spot back to "no offset".
+function snapTo(newPos) {
+  const before = wrap.getBoundingClientRect();
+  wrap.style.left = wrap.style.top = wrap.style.right = wrap.style.bottom = "";
+  wrap.style.margin = "";
+  wrap.dataset.pos = newPos;
+  const after = wrap.getBoundingClientRect();
+
+  wrap.animate(
+    [
+      { transform: `translate(${before.left - after.left}px, ${before.top - after.top}px)` },
+      { transform: "translate(0, 0)" },
+    ],
+    { duration: 520, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.15)" }
+  );
+
+  pos = newPos;
+  layoutCells(); // the arc of cells depends on which anchor we're at
+  try { localStorage.setItem("orb-pos", newPos); } catch (e) {}
+  wake();
+}
+
+function nearestAnchor(cx, cy) {
+  const col = cx < innerWidth / 3 ? "left" : cx > (innerWidth * 2) / 3 ? "right" : "center";
+  const row = cy < innerHeight / 2 ? "top" : "bottom";
+  return `${row}-${col}`;
+}
+
+// ----- Pointer: tap = toggle menu, drag = move -----
+const DRAG_THRESHOLD = 6; // px of movement before a press counts as a drag
+let press = null;
+
+orb.addEventListener("pointerdown", (e) => {
+  const r = wrap.getBoundingClientRect();
+  press = {
+    startX: e.clientX,
+    startY: e.clientY,
+    dx: e.clientX - r.left,
+    dy: e.clientY - r.top,
+    dragging: false,
+  };
+  orb.setPointerCapture(e.pointerId);
+});
+
+orb.addEventListener("pointermove", (e) => {
+  if (!press || inline) return; // inline orb can't be dragged, only tapped
+
+  if (!press.dragging) {
+    const moved = Math.hypot(e.clientX - press.startX, e.clientY - press.startY);
+    if (moved < DRAG_THRESHOLD) return;
+    // Crossed the threshold: this is a drag. Switch to pixel positioning.
+    press.dragging = true;
+    setOpen(false);
+    const r = wrap.getBoundingClientRect();
+    wrap.style.margin = "0";
+    wrap.style.right = wrap.style.bottom = "auto";
+    wrap.style.left = r.left + "px";
+    wrap.style.top = r.top + "px";
+    wrap.classList.add("is-dragging");
+  }
+
+  wrap.style.left = e.clientX - press.dx + "px";
+  wrap.style.top = e.clientY - press.dy + "px";
+});
+
+function endPress() {
+  if (!press) return;
+  const wasDrag = press.dragging;
+  press = null;
+
+  haptic("tap");
+  if (wasDrag) {
+    const r = wrap.getBoundingClientRect();
+    wrap.classList.remove("is-dragging");
+    snapTo(nearestAnchor(r.left + r.width / 2, r.top + r.height / 2));
+  } else if (docked >= 0) {
+    toggleDocked(); // swell the project open (or fold it back)
+  } else {
+    setOpen(!isOpen());
+  }
+}
+orb.addEventListener("pointerup", endPress);
+orb.addEventListener("pointercancel", () => {
+  if (press) press.dragging = false;
+  endPress();
+});
+
+// ----- Keyboard -----
+// Enter/Space toggle, arrows hop between anchors, Escape closes.
+orb.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    if (docked >= 0) toggleDocked();
+    else setOpen(!isOpen());
+    return;
+  }
+  if (inline) return; // arrow-key moving only applies to the floating orb
+
+  let [row, col] = pos.split("-");
+  const cols = ["left", "center", "right"];
+  let i = cols.indexOf(col);
+  if (e.key === "ArrowLeft") i = Math.max(0, i - 1);
+  else if (e.key === "ArrowRight") i = Math.min(2, i + 1);
+  else if (e.key === "ArrowUp") row = "top";
+  else if (e.key === "ArrowDown") row = "bottom";
+  else return;
+  e.preventDefault();
+  setOpen(false);
+  snapTo(`${row}-${cols[i]}`);
+});
+
+// Escape closes everything: the ring of projects and any docked details
+// (Escape steps back one level at a time: panel -> docked orb -> everything closed)
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (ex.on) { collapse(); return; }
+  if (isOpen() || docked >= 0) {
+    undock(false);
+    setOpen(false);
+  }
+});
+
+// Click anywhere else closes the menu
+document.addEventListener("pointerdown", (e) => {
+  if (wrap.contains(e.target)) return;
+  if (isOpen()) setOpen(false);
+  if (docked >= 0) undock(false); // clicking away lets a docked project go (and folds its panel)
+});
+
+// Set the starting theme (reads the ink color from the CSS, so this goes last)
+applyTheme(theme, false);
+
+// =====================================================================
+// CURSOR: a tiny ink blob follows the mouse instead of the arrow. It swells a little over
+// anything clickable, squishes when you press, and stretches out along the way it's moving,
+// like the orbs do. (Mouse and trackpad only: phones and tablets keep their normal touch.)
+// =====================================================================
+if (matchMedia("(hover: hover) and (pointer: fine)").matches) {
+  const blob = document.createElement("div");
+  blob.className = "cursor-blob";
+  blob.setAttribute("aria-hidden", "true");
+  const core = document.createElement("i");
+  blob.appendChild(core);
+  document.body.appendChild(blob);
+  root.classList.add("has-blob");
+
+  let x = -100, y = -100;      // where the pointer is
+  let px = x, py = y;          // where it was last frame
+  let vx = 0, vy = 0;          // smoothed speed (px/s)
+  let raf = 0, last = 0;
+  const CLICKABLE = "a, button, [role='button'], label, summary, input, select, textarea";
+
+  const tick = (now) => {
+    const dt = Math.min(0.05, (now - (last || now)) / 1000) || 0.016;
+    last = now;
+    const k = 1 - Math.exp(-dt * 18);
+    vx += ((x - px) / dt - vx) * k;
+    vy += ((y - py) / dt - vy) * k;
+    px = x;
+    py = y;
+    const speed = Math.hypot(vx, vy);
+    // stretch along the direction of travel and thin out across it (same area, like the orbs)
+    const st = reduceMotion ? 0 : Math.min(0.6, speed / 1800);
+    const ang = Math.atan2(vy, vx);
+    core.style.transform = `rotate(${ang}rad) scale(${1 + st}, ${1 / Math.sqrt(1 + st)})`;
+    if (speed > 2) raf = requestAnimationFrame(tick);
+    else { raf = 0; last = 0; vx = vy = 0; core.style.transform = ""; }
+  };
+
+  addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch") return;
+    x = e.clientX;
+    y = e.clientY;
+    blob.style.transform = `translate(${x}px, ${y}px)`;
+    blob.classList.add("on");
+    const over = e.target instanceof Element && e.target.closest(CLICKABLE);
+    blob.classList.toggle("over-link", !!over);
+    if (!raf) raf = requestAnimationFrame(tick);
+  }, { passive: true });
+  addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") blob.classList.add("down"); });
+  addEventListener("pointerup", () => blob.classList.remove("down"));
+  root.addEventListener("pointerleave", () => blob.classList.remove("on")); // left the window
+  addEventListener("blur", () => blob.classList.remove("on", "down"));
+}

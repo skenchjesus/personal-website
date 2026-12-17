@@ -1,0 +1,1053 @@
+/* Quiet, airy, flat.
+   Small type, one narrow column, generous space, no borders.
+   Black + white; the single orange thing on screen is the orb. */
+
+/* Light mode: black ink on white. Dark mode (below): white ink on black. */
+:root {
+  --bg: #ffffff;
+  --fg: #111111;
+  --muted: #707070; /* 5:1 on white, readable at small sizes */
+  /* the same two colors for text that inverts over the ink (see "Text the ink can pass under"):
+     each is white minus the color it should look on the page, so the page subtracts back to it */
+  --x-fg: #eeeeee;
+  --x-muted: #8f8f8f;
+  --accent: #0a0a0c;    /* the ink: the color of the orb, cells and drops */
+  --on-ink: #ffffff;     /* text that sits on the ink (the menu labels) */
+  --photo-bg: #f4f4f4;   /* photo placeholders */
+  --photo-fg: #b0b0b0;
+  /* fonts: one for everything you read, one for the small interface text (see "Interface text"
+     below). Both Helvetica: it's built into every Mac, iPhone and iPad, so nothing is downloaded.
+     Helvetica Neue comes first because it's the fuller version, with a medium weight between
+     regular and bold (the plain Helvetica on a Mac only has regular and bold). Windows and Android
+     don't have Helvetica, so they fall back to Arial, its closest built-in look-alike. */
+  --font-read: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-ui: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --ease: cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  /* type: small capitals come in one size and one letter spacing everywhere (labels, the nav,
+     captions, the clock, hints); 0.65rem (10.4px) is the smallest text on the site */
+  --caps: 0.65rem;
+  --caps-lg: 0.72rem;  /* the larger capitals on ink: project names in their orbs, the card label */
+  --track: 0.16em;
+  /* corners: small things (photos, cards) and big things (the expanded panel, an open photo) */
+  --r-sm: 14px;
+  --r-lg: 24px;
+  /* the expanded project panel: its distance from the screen edges (script.js reads these) */
+  --panel-pad: 16px;
+  --panel-top: 55px;   /* the header ends about 39px down, so this leaves the same 16px as the sides */
+  --panel-bottom: 56px;
+}
+/* on a phone the page links drop under your name, so the header is taller (it ends about 65px down) */
+@media (max-width: 560px) {
+  :root { --panel-top: 80px; }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0a0a0c;
+  --fg: #ecebe7;
+  --muted: #8a8a90;
+  --x-fg: #f6f5f3;    /* (on the dark page: the color it should look, plus the page's own color) */
+  --x-muted: #94949c;
+  --accent: #f1efe9;
+  --on-ink: #0a0a0c;
+  --photo-bg: #151518;
+  --photo-fg: #55555c;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; background: var(--bg); }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-read);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.8;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.35s, color 0.35s;
+}
+
+a { color: inherit; }
+:focus-visible { outline: 1px solid var(--fg); outline-offset: 4px; border-radius: 4px; }
+
+/* Interface text: the menu, hints, labels, captions, dates and the clock use --font-ui, so the
+   reading font can change without making the tiny spaced capitals fussy. */
+.name-menu a, .orb-hint, .orb-tip, .labels a, .now, .site-footer, .label, .meta, .pebbles li,
+.photo, .panel-media, .shot figcaption, .lightbox, .d-meta, .d-link, .card-label, .case-head .back {
+  font-family: var(--font-ui);
+}
+
+/* ---------- Column ---------- */
+.page {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+/* ---------- Masthead ---------- */
+.masthead {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.8375rem; /* half the old 1.675rem, matching the landing page */
+  text-decoration: none;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+}
+
+
+
+/* ---------- Content ---------- */
+main { padding: 7rem 0 10rem; }
+
+.block + .block { margin-top: 6rem; }
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.4;
+}
+
+p { margin: 0 0 1.25rem; max-width: 46ch; }
+.muted { color: var(--muted); }
+
+.label {
+  display: block;
+  margin-bottom: 1.25rem;
+  font-size: var(--caps);
+  font-weight: 500;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Status: tiny pulsing dot */
+.status { display: flex; align-items: center; gap: 0.6rem; }
+.dot {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--fg);
+  animation: breathe 3s ease-in-out infinite;
+}
+@keyframes breathe { 50% { transform: scale(0.5); opacity: 0.4; } }
+
+/* ---------- Quiet links ---------- */
+.link-list { list-style: none; margin: 0; padding: 0; }
+.link-list li + li { margin-top: 1.1rem; }
+
+.quiet {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  text-decoration: none;
+  transition: opacity 0.25s, transform 0.4s var(--ease);
+}
+.quiet .arrow { color: var(--muted); transition: transform 0.4s var(--ease); }
+.link-list:hover .quiet { opacity: 0.35; }
+.link-list .quiet:hover { opacity: 1; transform: translateX(4px); }
+.quiet:hover .arrow { transform: translate(3px, -3px); }
+
+/* ---------- Photos ---------- */
+.photo {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  position: relative;
+  background: var(--photo-bg);
+  color: var(--photo-fg);
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  overflow: hidden;
+}
+.photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo.portrait { aspect-ratio: 4 / 5; max-width: 300px; }
+.photo.wide { aspect-ratio: 3 / 2; }
+.photo.square { aspect-ratio: 1; }
+
+/* ---------- Project list ---------- */
+.project {
+  display: block;
+  text-decoration: none;
+  transition: opacity 0.3s;
+}
+.project + .project { margin-top: 6rem; }
+.project { scroll-margin-top: 4rem; }
+.projects:hover .project { opacity: 0.35; }
+.projects .project:hover { opacity: 1; }
+
+.project .meta { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.project .photo { margin: 1.5rem 0 0; transition: transform 0.6s var(--ease); }
+.project:hover .photo { transform: scale(1.015); }
+
+/* ---------- Screenshots on a project's page ----------
+   Each one is a photo in its own shape with a caption. As you scroll to it, it spreads in like a
+   drop of ink: a small round drop that opens out into the rounded rectangle (script.js adds .in).
+   Hover rounds its corners a little more; a tap opens it large. */
+.shot { margin: 0 0 1.75rem; cursor: zoom-in; }
+.shot .photo {
+  aspect-ratio: var(--r, 1);
+  border-radius: var(--r-sm);
+  transition: border-radius 0.7s var(--ease), scale 0.7s var(--ease);
+}
+@media (hover: hover) {
+  .shot:hover .photo { border-radius: 30px; scale: 1.015; }
+}
+.shot figcaption {
+  margin-top: 0.6rem;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* the ink-drop reveal (only once script.js has marked the page, so photos never stay hidden without it) */
+.ink-reveal .shot .photo,
+.ink-reveal .project .photo { clip-path: inset(36% 36% round 160px); opacity: 0; }
+.ink-reveal .in .photo,
+.ink-reveal .project.in .photo { animation: ink-drop 1.15s cubic-bezier(0.25, 0.9, 0.3, 1) forwards; }
+@keyframes ink-drop {
+  from { clip-path: inset(36% 36% round 160px); opacity: 0; }
+  20%  { opacity: 1; }
+  to   { clip-path: inset(0 round 14px); opacity: 1; }
+}
+.project .photo { border-radius: var(--r-sm); }
+
+/* ---------- Lightbox (a project's page): a screenshot grows out of its spot on the page ---------- */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  cursor: zoom-out;
+}
+.lightbox .lb-back {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  opacity: 0.96;
+}
+.lightbox .lb-photo {
+  position: fixed;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+}
+.lightbox .lb-photo .photo { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
+/* the bottom bar: previous, the caption with where you are ("3 / 8"), next. Close sits top right. */
+.lightbox .lb-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+}
+.lightbox .lb-cap {
+  margin: 0;
+  max-width: none;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.lightbox .lb-ctl {
+  padding: 0.75rem;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.lightbox .lb-prev, .lightbox .lb-next { font-size: 0.95rem; letter-spacing: 0; }
+.lightbox .lb-ctl[hidden] { display: none; }
+.lightbox .lb-close { position: fixed; top: 0.9rem; right: 0.9rem; }
+@media (hover: hover) { .lightbox .lb-ctl:hover { color: var(--muted); } }
+
+/* ---------- About ---------- */
+/* the portrait lives in a slowly breathing blob, like the orb (the same shapes as the cursor) */
+.about-hero .portrait {
+  width: min(240px, 62vw);
+  aspect-ratio: 1;
+  margin: 0 0 2.5rem;
+  overflow: hidden;
+  border-radius: 58% 42% 52% 48% / 46% 56% 44% 54%;
+  animation: portrait-morph 16s ease-in-out infinite, drift 9s ease-in-out infinite;
+  transition: scale 0.7s var(--ease);
+}
+.about-hero .portrait .photo { height: 100%; }
+@media (hover: hover) {
+  .about-hero .portrait:hover { scale: 1.04; }
+}
+@keyframes portrait-morph {
+  0%, 100% { border-radius: 58% 42% 52% 48% / 46% 56% 44% 54%; }
+  33%      { border-radius: 44% 56% 61% 39% / 57% 43% 57% 43%; }
+  66%      { border-radius: 53% 47% 40% 60% / 41% 52% 48% 59%; }
+}
+@keyframes drift {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 2px -5px; }
+}
+
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline li { display: grid; grid-template-columns: 3.5rem 1fr; gap: 1rem; }
+.timeline li + li { margin-top: 0.55rem; }
+
+/* ---------- A project's own page ---------- */
+.case-head .back { display: inline-flex; margin-bottom: 2.5rem; color: var(--muted); font-size: 0.85rem; }
+.case-head .back:hover { color: var(--fg); }
+.case-head .meta { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
+.case-head .pebbles { margin-top: 0.25rem; }
+.case-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.5rem; }
+.case-pair .shot { margin: 0; }
+
+/* little drops of ink with the label carved out of them, like the project orbs; each one a
+   slightly different pebble, and they squish when you touch them */
+.pebbles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pebbles li {
+  padding: 0.62rem 1rem 0.58rem;
+  background: var(--accent);
+  color: var(--on-ink);
+  font-size: var(--caps);
+  font-weight: 600;
+  letter-spacing: var(--track);
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-radius: 999px; /* round ends (a percentage would make lens-shaped points on a wide pebble) */
+}
+@media (hover: hover) {
+  .pebbles li:hover { animation: squish 0.7s var(--ease); }
+}
+@keyframes squish {
+  30% { scale: 1.12 0.88; }
+  60% { scale: 0.95 1.06; }
+  100% { scale: 1 1; }
+}
+.pebbles.small { margin: 1rem 0 0; gap: 0.4rem; }
+.pebbles.small li { padding: 0.5rem 0.85rem 0.46rem; font-size: var(--caps); }
+
+
+/* ---------- Footer ---------- */
+.site-footer {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0 1.5rem 3rem;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* =========================================================
+   THE ORB: a living cell. Tap it and the pages bud off like
+   cells dividing, drifting out to sit evenly around it.
+   ========================================================= */
+.orb-wrap {
+  position: fixed;
+  z-index: 50;
+  width: 56px;
+  height: 56px;
+}
+
+/* Six anchors */
+.orb-wrap[data-pos="top-left"]      { top: 24px;    left: 24px; }
+.orb-wrap[data-pos="top-right"]     { top: 24px;    right: 24px; }
+.orb-wrap[data-pos="bottom-left"]   { bottom: 24px; left: 24px; }
+.orb-wrap[data-pos="bottom-right"]  { bottom: 24px; right: 24px; }
+.orb-wrap[data-pos="top-center"]    { top: 24px;    left: 0; right: 0; margin: 0 auto; }
+.orb-wrap[data-pos="bottom-center"] { bottom: 24px; left: 0; right: 0; margin: 0 auto; }
+
+/* The button is just the hit target. It sits above the ink. */
+.orb {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.orb-wrap.is-dragging .orb { cursor: grabbing; }
+
+/* the little "projects" label beside the floating orb (reading pages), on hover or keyboard focus */
+.orb-tip {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  white-space: nowrap;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+.orb-wrap[data-pos$="right"] .orb-tip { right: calc(100% + 2px); }
+.orb-wrap[data-pos$="left"] .orb-tip { left: calc(100% + 2px); }
+.orb-wrap[data-pos="bottom-center"] .orb-tip { top: auto; bottom: calc(100% + 2px); left: 50%; translate: -50% 0; }
+.orb-wrap[data-pos="top-center"] .orb-tip { top: calc(100% + 2px); left: 50%; translate: -50% 0; }
+.orb-wrap.is-inline .orb-tip { display: none; }
+.orb-wrap:not(.is-open):not(.is-docked):not(.is-dragging) .orb:focus-visible + .orb-tip { opacity: 1; }
+@media (hover: hover) {
+  .orb-wrap:not(.is-open):not(.is-docked):not(.is-dragging) .orb:hover + .orb-tip { opacity: 1; }
+}
+.orb-wrap.is-inline .orb { cursor: pointer; }
+
+/* A square canvas centered on the orb, big enough for the whole ring.
+   Everything inside is positioned from its center (50% / 50%). It never
+   catches clicks (only the labels do, once open). */
+.menu-box {
+  position: absolute;
+  left: 28px;   /* the orb's center: a zero-size anchor, so it can't stretch the page sideways */
+  top: 28px;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+/* The ink is drawn on one WebGL canvas that covers the whole screen, behind the
+   menu text and above the page. It never catches clicks. (script.js sizes it.) */
+.ink-field {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 49; /* just under the orb and its labels (50) */
+  pointer-events: none;
+}
+
+/* Crisp labels on top of the cells */
+.labels { visibility: hidden; transition: visibility 0s linear 0.7s; }
+.orb-wrap.is-open .labels { visibility: visible; transition-delay: 0s; }
+
+.labels li {
+  position: absolute;
+  left: -42px; /* centered on the anchor, then moved out to its spot */
+  top: -42px;
+  width: 84px;
+  height: 84px;
+  transform: translate(var(--x), var(--y));
+}
+
+.labels a {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0 0.55rem;
+  border-radius: 50%;
+  text-align: center;
+  line-height: 1.2;
+  font-size: var(--caps-lg);
+  font-weight: 500;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--on-ink);
+  text-decoration: none;
+  opacity: 0;
+  transform: scale(0.8);
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.orb-wrap.is-open .labels a {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  /* wait until the cell has mostly separated, then fade in */
+  transition:
+    opacity 0.4s calc(var(--i) * 90ms + 550ms),
+    transform 0.6s var(--ease) calc(var(--i) * 90ms + 550ms);
+}
+.labels a[aria-current="page"] { font-weight: 700; }
+/* The orbs can be dragged (onto the main orb) as well as tapped */
+.labels a {
+  cursor: grab;
+  touch-action: none;           /* so a finger drags the orb instead of scrolling the page */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;  /* no iOS link preview on long-press */
+}
+.orb-wrap.is-carrying .labels a { cursor: grabbing; }
+/* The carousel (home page, while a project is docked): only the two orbs either side of the docked one
+   can be tapped; a tap brings that one into the middle (so it's a pointer, not a grab) */
+.orb-wrap.is-carousel .labels { visibility: visible; transition-delay: 0s; }
+.orb-wrap.is-carousel .labels li:not(.is-side) { visibility: hidden; }
+.orb-wrap.is-carousel .labels li.is-side a { opacity: 1; transform: none; pointer-events: auto; cursor: pointer; transition-delay: 0s; }
+/* a sideways swipe turns it, so the browser mustn't take a sideways finger for its own gestures */
+html:has(.orb-wrap.is-carousel) { touch-action: pan-y; }
+
+/* ---------- Project details: a hint, then the docked project ---------- */
+/* A zero-size anchor at the orb's center, like .menu-box; the hint and the
+   card are placed from it. data-v: opens below or above. data-h: left / center / right. */
+.orb-detail {
+  position: absolute;
+  left: 28px;
+  top: 28px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.orb-hint,
+.detail-card {
+  position: absolute;
+  margin: 0;
+  width: 17.5rem;
+  max-width: calc(100vw - 3rem);
+}
+/* the card gets a page-colored backing so it stays readable over photos */
+.detail-card {
+  box-sizing: border-box;
+  padding: 0.9rem 1rem;
+  background: var(--bg);
+  border-radius: var(--r-sm);
+}
+/* horizontal: line up with the orb's own edge so nothing runs off the screen */
+.orb-detail[data-h="center"] .orb-hint,
+.orb-detail[data-h="center"] .detail-card { left: 0; translate: -50% 0; text-align: center; }
+.orb-detail[data-h="left"] .orb-hint,
+.orb-detail[data-h="left"] .detail-card { left: -44px; text-align: left; }
+.orb-detail[data-h="right"] .orb-hint,
+.orb-detail[data-h="right"] .detail-card { right: -44px; text-align: right; }
+/* vertical: the card sits just beside the orb, the hint beyond the ring of projects */
+.orb-detail[data-v="below"] .detail-card { top: 46px; }
+.orb-detail[data-v="below"] .orb-hint    { top: 198px; }
+.orb-detail[data-v="above"] .detail-card { bottom: 46px; }
+.orb-detail[data-v="above"] .orb-hint    { bottom: 198px; }
+
+.orb-hint {
+  width: max-content; /* one line when it fits; it wraps only on a narrow phone */
+  text-wrap: balance;  /* (and then into two even lines, never one word left on its own) */
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+/* script.js decides when a hint fits (see syncHint); the first one waits for the orbs to come out */
+.hint-on .orb-hint { opacity: 1; }
+.hint-on.hint-wait .orb-hint { transition-delay: 1.4s; }
+
+/* The hint sits in the bottom row, centred: on the home page on the same line as the clock (when
+   the window is too narrow for the two side by side, script.js adds hint-raised and the hint
+   sits just above the clock instead: see fitHintRow). */
+.hint-rail {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 1.25rem;
+  height: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.hint-rail .orb-hint {
+  top: auto;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  text-align: center;
+}
+.hint-raised .hint-rail { bottom: 3.15rem; }
+/* on the reading pages the floating orb lives down in a corner and its orbs fan out above it, so the
+   hint floats just under the header instead (script.js sets its top), on a backing so it stays
+   readable over the text */
+body:not(.landing) .hint-rail { top: 4.5rem; bottom: auto; z-index: 51; }
+body:not(.landing) .hint-rail .orb-hint { top: 0; bottom: auto; max-width: calc(100vw - 2rem); padding: 0.3rem 0.8rem; background: var(--bg); border-radius: 999px; }
+
+.detail-card {
+  opacity: 0;
+  translate: 0 6px;
+  pointer-events: none;
+  transition: opacity 0.3s, translate 0.5s var(--ease);
+}
+.orb-detail[data-h="center"] .detail-card { translate: -50% 6px; }
+.orb-detail[data-v="above"] .detail-card { translate: 0 -6px; }
+.orb-detail[data-h="center"][data-v="above"] .detail-card { translate: -50% -6px; }
+/* the card comes in once the orbs have all gathered back into the main one (script.js adds
+   is-informed then): first gather, then inform */
+.orb-wrap.is-docked.is-informed .detail-card {
+  opacity: 1;
+  pointer-events: auto;
+  translate: 0 0;
+  transition-delay: 0.08s;
+}
+.orb-wrap.is-docked.is-informed .orb-detail[data-h="center"] .detail-card { translate: -50% 0; }
+
+.d-title { margin: 0 0 0.25rem; font-size: 0.95rem; font-weight: 700; letter-spacing: -0.01em; }
+.d-meta {
+  margin: 0 0 0.6rem;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.d-sum { margin: 0 0 0.7rem; font-size: 0.85rem; line-height: 1.5; color: var(--muted); }
+.d-link {
+  font-size: 0.85rem;
+  color: var(--fg);
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+  padding-bottom: 1px;
+}
+.d-link:hover { color: var(--accent); }
+
+/* ---------- Expanded project panel ----------
+   The ink rectangle is drawn by the shader. These rules move the card onto its
+   bottom edge and turn its text to the on-ink color. */
+.orb-panel {
+  position: fixed;
+  left: var(--panel-pad);
+  right: var(--panel-pad);
+  top: var(--panel-top);
+  bottom: var(--panel-bottom);
+  border-radius: var(--r-lg);
+  pointer-events: none;
+  cursor: pointer;
+}
+/* the project's picture or video, filling the panel above its details (script.js sets its bottom).
+   Until there is one it says what goes there, faintly, in the on-ink color. */
+.panel-media {
+  position: absolute;
+  top: 1.75rem;
+  left: 1.75rem;
+  right: 1.75rem;
+  bottom: 9rem;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--on-ink) 7%, transparent);
+  color: var(--on-ink);
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.panel-media img, .panel-media video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.panel-media:empty { display: none; }
+.orb-wrap.is-expanded .panel-media { opacity: 1; transition: opacity 0.5s ease 0.45s; }
+.orb-wrap.is-expanded .panel-media:not(:has(img, video)) { color: color-mix(in srgb, var(--on-ink) 45%, transparent); }
+
+/* the panel catches the click now (but not in the first moments: see is-settling in script.js) */
+.orb-wrap.is-expanded:not(.is-settling) .orb-panel { pointer-events: auto; }
+.orb-wrap.is-expanded:not(.is-settling) .orb { pointer-events: none; }
+
+/* the text hands over to the on-ink color while the panel is covering it */
+.d-title, .d-meta, .d-sum, .d-link { transition: color 0.35s ease 0.3s; }
+.orb-wrap.is-expanded .d-title,
+.orb-wrap.is-expanded .d-link { color: var(--on-ink); }
+.orb-wrap.is-expanded .d-meta,
+.orb-wrap.is-expanded .d-sum { color: var(--on-ink); opacity: 0.62; }
+.orb-wrap.is-expanded .d-link:hover { opacity: 0.7; }
+
+/* (the long selector beats the placement rules for every orb position) */
+.orb-wrap.is-expanded .orb-detail[data-h][data-v] .detail-card {
+  position: fixed;
+  top: auto;
+  right: calc(var(--panel-pad) + 1.75rem);
+  bottom: calc(var(--panel-bottom) + 1.6rem);
+  left: calc(var(--panel-pad) + 1.75rem);
+  width: auto;
+  max-width: none;
+  padding: 0;
+  background: none;
+  translate: none;
+  text-align: left;
+  opacity: 1;
+  pointer-events: auto;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 26rem) minmax(0, 1fr);
+  grid-template-areas: "title sum link" "meta sum link";
+  align-items: end;
+  column-gap: 2rem;
+  transition: none;
+}
+.orb-wrap.is-expanded .d-title { grid-area: title; margin: 0; font-size: 1.4rem; }
+.orb-wrap.is-expanded .d-meta  { grid-area: meta; margin: 0.35rem 0 0; }
+.orb-wrap.is-expanded .d-sum   { grid-area: sum; margin: 0; font-size: 0.95rem; }
+.orb-wrap.is-expanded .d-link  { grid-area: link; justify-self: end; align-self: end; font-size: 0.95rem; }
+
+.orb-wrap.is-settling.is-expanded .orb-detail[data-h][data-v] .detail-card { pointer-events: none; }
+
+/* while the card is sliding (script.js), only the color hand-over is animated by CSS */
+.detail-card.flip { transition: background-color 0.3s; background-color: transparent; }
+
+@media (max-width: 720px) {
+  .orb-wrap.is-expanded .orb-detail[data-h][data-v] .detail-card {
+    grid-template-columns: 1fr;
+    grid-template-areas: "title" "meta" "sum" "link";
+    row-gap: 0.4rem;
+  }
+  .orb-wrap.is-expanded .d-sum  { margin-top: 0.6rem; }
+  .orb-wrap.is-expanded .d-link { justify-self: start; margin-top: 0.8rem; }
+}
+
+
+/* ---------- Landing page: just the orb and the name ---------- */
+.landing-main {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 2rem 1.5rem;
+}
+
+/* Name sits in a banner across the top, centered */
+.landing-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 0.8375rem 1.5rem 0; /* half the old 1.675rem: the header sits close to the top */
+  text-align: left;
+}
+
+.landing-name {
+  margin: 0;
+  font-size: 1.0125rem; /* 25% smaller than the old 1.35rem */
+  text-transform: lowercase;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  animation: rise 1s var(--ease) both;
+}
+
+.orb-slot { display: block; width: 56px; height: 56px; flex: none; }
+
+/* When the orb lives in the slot it stops being fixed and sits inline.
+   (Three-part selector so it beats the [data-pos] anchor rules.) */
+.orb-wrap.is-inline[data-pos] {
+  position: relative;
+  inset: auto;
+  margin: 0;
+}
+.orb-wrap.is-inline .orb { cursor: pointer; }
+
+
+/* ---------- Project card hover ink ---------- */
+.card-ink {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+  pointer-events: none;
+}
+.card-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--on-ink);
+  font-size: var(--caps-lg);
+  font-weight: 500;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- "Now" line ---------- */
+.now {
+  font-variant-numeric: tabular-nums; /* digits keep one width so the seconds do not jiggle */ 
+  margin: 0 0 0.6rem;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  white-space: nowrap;
+  max-width: none;
+  color: var(--muted);
+}
+.now-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 0.6rem;
+  border-radius: 50%;
+  background: var(--fg);
+  vertical-align: middle;
+  animation: breathe 3s ease-in-out infinite;
+}
+.landing .now {
+  position: fixed;
+  bottom: 1.25rem; /* the bottom-right corner (the pages have the top-right) */
+  right: 1.5rem;
+  margin: 0;
+  text-align: right;
+  z-index: 1;
+}
+
+/* ---------- Header: your name on the left, the pages on the right ---------- */
+.name-row { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; }
+/* inner pages: the same full-width header as the home page (it sits above the text column) */
+.name-row.on-page { margin-top: 0.8375rem; padding: 0 1.5rem; }
+.name-row.on-page .masthead { margin-top: 0; font-size: 1.0125rem; letter-spacing: -0.015em; }
+.masthead { font-family: inherit; }
+
+/* Your name is the way home on every other page (.masthead). On the home page it's just your name
+   (.name-link, not a link at all), so the ink-blob cursor doesn't swell over it the way it does
+   over links (and where there's no blob cursor, it's the normal arrow, not a pointing hand). */
+.name-link { display: inline-block; color: inherit; text-decoration: none; cursor: default; }
+
+/* ---------- Your handwriting ----------
+   Your name in your own hand (handwriting/name.svg, traced from a photo by
+   tools/trace_handwriting.py). The drawing is a stencil ("mask") over a block filled with the
+   text color, so it's black on a light page and white on a dark one. It's sized by its letter
+   height (--cap), and sits on the line however far its strokes hang below it (--below). */
+.name-art {
+  display: inline-block;
+  height: calc(var(--hh) * var(--cap));                    /* --hh: its height, in letter heights */
+  aspect-ratio: var(--ar);                                 /* (its own shape, so it never stretches) */
+  vertical-align: calc(-1 * var(--below) * var(--cap));    /* drop it so its letters sit on the line */
+  background-color: currentColor;
+  -webkit-mask: var(--src) no-repeat center / contain;
+  mask: var(--src) no-repeat center / contain;
+}
+.name-art {
+  /* traced with: --box 470,510,1560,700 --boost 0,105,1.8 (the M a little bolder)
+     --kern 105,-10.5 --kern 169,-12.5 --kern 226,-8 --kern 802,-23 (M-I, I-C, C-H and I-G closed
+     up). The numbers are the drawing's width and height, its letter height (62.9) and how far it
+     hangs below the line */
+  --src: url("handwriting/name.svg?v=4");
+  --ar: 975.9 / 85.6;
+  --hh: calc(85.6 / 62.9);
+  --below: calc(13.6 / 62.9);
+}
+/* letter height for your name */
+.name-link,
+.masthead { --cap: 0.76rem; }
+/* hovering your name grows it a little, as a hint that it takes you home (inner pages only) */
+.masthead { transform-origin: center; transition: transform 0.35s var(--ease); }
+@media (hover: hover) {
+  .masthead:hover { transform: scale(1.05); }
+}
+
+.name-menu ul {
+  display: flex;
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: nowrap;
+}
+.name-menu a {
+  font-weight: 700;
+  font-size: var(--caps);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--fg);
+  transition: opacity 0.25s;
+}
+/* point at one link and the others fade back (the same as the link lists on the inner pages) */
+@media (hover: hover) {
+  .name-menu ul:hover a { opacity: 0.35; }
+  .name-menu ul:hover a:hover { opacity: 1; }
+}
+/* on a touch screen the links get a finger-sized tap area (44px tall) without moving anything */
+@media (pointer: coarse) {
+  .name-menu a { display: inline-block; padding: 0.9rem 0.4rem; margin: -0.9rem -0.4rem; }
+}
+
+/* the page you're on gets a thin line under it */
+.name-menu a[aria-current="page"] {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.45em;
+}
+
+/* on narrow screens the links drop onto their own line under the name */
+@media (max-width: 560px) {
+  .name-row { flex-wrap: wrap; gap: 0.35rem 1.25rem; }
+  .name-menu { flex-basis: 100%; }
+}
+
+/* ---------- Landing intro: the letters of the name bleed in like ink ---------- */
+.landing-name .ch { display: inline-block; }
+.intro-pending .landing-name .ch { opacity: 0; }
+.intro-play .landing-name .ch {
+  animation: ink-in 0.85s cubic-bezier(0.2, 0.9, 0.3, 1.05) both;
+  animation-delay: calc(1s + var(--ci) * 0.05s);
+}
+/* (your handwriting writes itself in, left to right, as if the pen were moving) */
+.intro-pending .landing-name .name-art { clip-path: inset(-30% 100% -30% 0); }
+.intro-play .landing-name .name-art { animation: write-in 1.4s cubic-bezier(0.45, 0.05, 0.35, 1) 1s both; }
+@keyframes write-in {
+  from { clip-path: inset(-30% 100% -30% 0); }
+  to   { clip-path: inset(-30% 0 -30% 0); }
+}
+.intro-pending .name-menu li { opacity: 0; }
+.intro-play .name-menu li { animation: rise 0.8s var(--ease) both; animation-delay: calc(2.1s + var(--i) * 0.1s); }
+@keyframes ink-in {
+  from { opacity: 0; filter: blur(7px); transform: translateY(8px) scale(1.5); }
+  55%  { opacity: 1; }
+  to   { opacity: 1; filter: blur(0); transform: none; }
+}
+
+
+/* The project names are carved out of the ink by the shader, so the text on
+   top is made see-through (it stays for clicking, keyboard focus and screen readers). */
+.wordless-orbs .labels a { color: transparent; } /* (the names are there for screen readers, not eyes) */
+
+/* the name under the orb you're reaching for: it rises in a little as the orb swells, and follows
+   the orb as it drifts (it lives in the orb's own label, which script.js moves every frame) */
+/* the layer the names live in: on top of the whole page (and the orbs, z-index 50), so they can
+   blend with the ink canvas underneath. script.js places each name under its orb. */
+.orb-captions { position: fixed; inset: 0; z-index: 51; pointer-events: none; }
+.orb-caption {
+  position: absolute;
+  /* (left and top are set by script.js: just below the orb, leaving room for its swell) */
+  /* a pill of page colour behind it, so it stays readable where the orbs float over your text
+     on the reading pages (the home page inverts it instead: see below) */
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: var(--bg);
+  font-family: var(--font-ui);
+  font-size: var(--caps);
+  font-weight: 500;        /* (600 read as bold at this size, especially light-on-dark) */
+  letter-spacing: 0.08em;  /* half the usual capitals spacing, so the name holds together under its orb */
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--fg);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -4px);
+  transition: opacity 0.25s ease, transform 0.35s var(--ease);
+}
+.wordless-orbs .orb-caption.is-on { opacity: 1; transform: translate(-50%, 0); }
+/* home page: no pill. The names are white, and the layer subtracts colours ("difference"): white
+   minus a white page is black, white minus black ink is white. So the letters show dark on the
+   page and flip to light exactly where a drop of ink passes under them. (In dark mode the same
+   sum gives light letters on the dark page and dark ones over the light ink.) */
+.landing .orb-captions { mix-blend-mode: difference; }
+.landing .orb-caption { background: none; color: #fff; }
+
+/* ---------- Text the ink can pass under: it inverts ----------
+   Wherever a drop of ink can cross some text (a dragged or thrown orb, the orbs gathering home, a
+   drip), the text sits above the ink and inverts where they overlap, like the project names do.
+   The trick is the same: "difference" blending subtracts colors, so each of these swaps its text
+   colors for the --x- versions, which subtract from the page back to the usual colors and come
+   out light over dark ink (dark over light ink in dark mode). z-index 51 lifts each above the ink.
+   The text in your reading pages stays as it is: the orbs keep clear of it, and photos would
+   turn into negatives. */
+.landing-banner,
+.name-row.on-page,
+.landing .now,
+.landing .hint-rail,
+.landing .detail-card,
+.site-footer {
+  --fg: var(--x-fg);
+  --muted: var(--x-muted);
+  mix-blend-mode: difference;
+  z-index: 51;
+}
+.name-row.on-page,
+.site-footer { position: relative; }
+.landing-banner,
+.name-row.on-page,
+.landing .detail-card { color: var(--fg); } /* (these used the page's text color, inherited) */
+/* home page: the card under a picked project loses its page-colored box (it inverts instead),
+   and keeps the same colors when it opens out over the ink, where they come out light anyway */
+.landing .detail-card { background: none; --on-ink: var(--x-fg); }
+/* For the card to reach the ink it can't be shut inside the orb's own layer, so on the home page
+   that layer is opened up: its other parts each sit just above the ink themselves (the orb's
+   button on top, as before), and the card goes above them. */
+.orb-wrap.is-inline[data-pos] { z-index: auto; }
+.orb-wrap.is-inline > :not(.orb-detail) { z-index: 50; }
+.orb-wrap.is-inline > .orb { z-index: 52; }
+
+/* ---------- Load-in ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.block { animation: rise 0.9s var(--ease) both; }
+.block:nth-child(2) { animation-delay: 0.1s; }
+.block:nth-child(3) { animation-delay: 0.2s; }
+.block:nth-child(4) { animation-delay: 0.3s; }
+
+@media (max-width: 520px) {
+  .shot { margin-bottom: 1.25rem; }
+  main { padding-top: 5rem; }
+}
+
+/* ---------- Between pages: the old page fades out and the new one fades in (no blank flash),
+   while the header stays put. (Browsers without this just load the page as usual.) ---------- */
+@view-transition { navigation: auto; }
+.name-row { view-transition-name: header; }
+::view-transition-old(root) { animation: vt-out 0.28s cubic-bezier(0.4, 0, 1, 1) both; }
+::view-transition-new(root) { animation: vt-in 0.5s cubic-bezier(0, 0, 0.2, 1) 0.05s both; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: 0.01s !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* ---------- Cursor: a tiny ink blob instead of the arrow (mouse and trackpad only) ----------
+   It's white with "difference" blending, so it shows up as black on the paper and as white on
+   the ink (and the other way round in dark mode). script.js moves it and stretches it. */
+.has-blob,
+.has-blob * { cursor: none !important; }
+.cursor-blob {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10000;
+  pointer-events: none;
+  mix-blend-mode: difference;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.cursor-blob.on { opacity: 1; }
+.cursor-blob i {
+  position: absolute;
+  display: block;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  background: #fff;
+  border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%;
+  animation: blob-morph 7s ease-in-out infinite;
+  transition: width 0.3s var(--ease), height 0.3s var(--ease), margin 0.3s var(--ease), scale 0.15s;
+}
+/* over anything clickable it swells a little, and it squishes while pressed */
+.cursor-blob.over-link i { width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; }
+.cursor-blob.down i { scale: 0.7; }
+@keyframes blob-morph {
+  0%, 100% { border-radius: 52% 48% 45% 55% / 50% 55% 45% 50%; }
+  33%      { border-radius: 44% 56% 58% 42% / 56% 44% 56% 44%; }
+  66%      { border-radius: 57% 43% 47% 53% / 44% 53% 47% 56%; }
+}
+
+/* ---------- Text morph (the hint): see TextMorph in script.js ---------- */
+.tm-canvas { position: absolute; pointer-events: none; }
