@@ -6,7 +6,7 @@
 // EASY SETTINGS: edit these
 // =====================================================================
 // One line per drop:
-//   name:  what's written under it
+//   name:  what it's called: shows when you point at the drop, and at the top once it's open
 //   line:  one short line about it, beside its name once it's open ("" for none). Not shown on a phone.
 //   size:  its radius in px: how far along the experiment is
 //   at:    where it floats, [across, down], each from 0 to 1. phone: the same, on a phone
@@ -36,7 +36,8 @@ function makeButton(className, text, onClick) {
 // =====================================================================
 // THE DROPS
 // The ink is all drawn on one canvas behind the page (see InkCanvas in shared.js). Over each drop sits
-// an invisible button of the same size, with its name under it: that's what you tap, drag or tab to.
+// an invisible button of the same size: that's what you tap, drag or tab to. Its name is inside, hidden
+// until you point at it (see .drop span in style.css).
 // =====================================================================
 const labMain = document.querySelector(".lab-main");
 const labCanvas = makeCanvas("ink-field");
@@ -90,6 +91,7 @@ drops.forEach((d) => {
     if (e.button) return;
     b.setPointerCapture(e.pointerId); // (the drop keeps hearing the pointer even if it gets ahead of it)
     d.dragged = false;
+    b.classList.add("is-held"); // (shows its name on a touch screen, which can't point)
     d.held = { fromX: e.clientX, fromY: e.clientY, gripX: e.clientX - d.x, gripY: e.clientY - d.y, x: d.x, y: d.y };
   });
   b.addEventListener("pointermove", (e) => {
@@ -98,7 +100,7 @@ drops.forEach((d) => {
     d.held.x = e.clientX - d.held.gripX;
     d.held.y = e.clientY - d.held.gripY;
   });
-  const letGo = () => { d.held = null; };
+  const letGo = () => { d.held = null; b.classList.remove("is-held"); };
   b.addEventListener("pointerup", letGo);
   b.addEventListener("pointercancel", letGo);
   // (letting go of a drag also counts as a click, so a drag is let pass here. A press of Enter or the

@@ -868,15 +868,33 @@ const smoothstep = (a, b, v) => {
 
 const here = location.pathname.split("/").pop() || "index.html";
 
+// Is the site being opened, or did you get here from another of its pages? Every page leaves a note for
+// the visit (sessionStorage: this tab, from page to page), so no note yet means this is the first page.
+// Refreshing counts as opening it again, and so does following a link from some other website.
+// (script.js uses this: see OPENING ON THE PROJECTS)
+const openingSite = (() => {
+  let first = true;
+  try {
+    first = !sessionStorage.getItem("been");
+    sessionStorage.setItem("been", "1");
+  } catch (e) {}
+  const [nav] = performance.getEntriesByType("navigation");
+  const how = nav ? nav.type : "navigate"; // "navigate" (a link, or a typed address), "reload" or "back_forward"
+  const from = document.referrer;          // the page whose link you followed ("" if there wasn't one)
+  const fromElsewhere = from !== "" && new URL(from).origin !== location.origin;
+  return first || how === "reload" || (how === "navigate" && fromElsewhere);
+})();
+
 // =====================================================================
 // NAME MENU: the pages sit permanently beside your name (on a phone they're in a dropdown instead:
 // see PHONE MENU below). Edit MENU to change the links.
+// color: what it turns when you point at it: orange, blue, yellow or green (mixed at the top of style.css)
 // =====================================================================
 const MENU = [
-  { label: "about", href: "about.html" },
-  { label: "projects", href: "index.html" }, // (the home page is the projects: see OPENING ON THE PROJECTS in script.js)
-  { label: "lab", href: "lab.html" },
-  { label: "contact", href: "contact.html" },
+  { label: "about", href: "about.html", color: "orange" },
+  { label: "projects", href: "index.html", color: "blue" }, // (the home page is the projects: see OPENING ON THE PROJECTS in script.js)
+  { label: "the lab", href: "lab.html", color: "yellow" },
+  { label: "contact", href: "contact.html", color: "green" },
 ];
 
 (function buildNameMenu() {
@@ -902,6 +920,7 @@ const MENU = [
     const a = document.createElement("a");
     a.href = m.href;
     a.textContent = m.label;
+    a.style.setProperty("--own", `var(--${m.color})`);
     // the current page is highlighted (a project's own page counts as being in "projects":
     // see data-section on its <body>)
     if (m.href === here || m.href === document.body.dataset.section) a.setAttribute("aria-current", "page");
@@ -951,6 +970,7 @@ const MENU = [
     const a = document.createElement("a");
     a.href = m.href;
     a.textContent = m.label;
+    a.style.setProperty("--own", `var(--${m.color})`);
     if (m.href === here || m.href === document.body.dataset.section) a.setAttribute("aria-current", "page");
     li.appendChild(a);
     list.appendChild(li);

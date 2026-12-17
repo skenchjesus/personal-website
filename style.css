@@ -1,7 +1,7 @@
 /* Quiet, airy, flat.
    Modest type, one shared frame, generous space, no borders.
-   Black + white; the one color is orange, on the page links when you point at one (and the
-   light/dark dot's own two, yellow and purple, when you point at it). */
+   Black + white. Color only shows when you point at something: each page link has its own (orange,
+   blue, yellow, green), and the light/dark dot has two, yellow and purple. */
 
 /* Light mode: black ink on white. Dark mode (below): white ink on black. */
 :root {
@@ -12,14 +12,23 @@
      each is white minus the color it should look on the page, so the page subtracts back to it */
   --x-fg: #eeeeee;
   --x-muted: #8f8f8f;
-  --hot: #ff5c00;       /* orange: a page link you're pointing at */
-  --x-hot: #00a3ff;     /* ...its inverting version (white minus the orange; it looks orange on the page;
-                           wide-color screens get their own version below the dark colors) */
+  /* the page links' colors, when you point at one. Which link gets which is in MENU, in shared.js.
+     The yellow is a deep gold here: a bright one would all but vanish on white (it's bright in dark mode) */
+  --orange: #ff5c00;
+  --blue: #1f6bff;
+  --yellow: #c99500;
+  --green: #12a150;
+  /* ...their inverting versions (white minus the color, so it looks right on the page; wide-color
+     screens get their own below the dark colors) */
+  --x-orange: #00a3ff;
+  --x-blue: #e09400;
+  --x-yellow: #366aff;
+  --x-green: #ed5eaf;
   /* the light/dark dot, pointed at: the color of the mode a click takes you to. Here (light) that's
      dark mode, so a sleepy dusk purple; in dark mode, a sunny yellow (below). So each only ever shows
      on the page it stands out from: yellow would all but vanish on white. */
   --next-mode: #7c62d6;
-  --x-next-mode: #839d29; /* (white minus the purple, like --x-hot) */
+  --x-next-mode: #839d29; /* (white minus the purple, like --x-orange) */
   --accent: #0a0a0c;    /* the ink: the color of the orb, cells and drops */
   --on-ink: #ffffff;     /* text that sits on the ink (the menu labels) */
   --photo-bg: #f4f4f4;   /* photo placeholders */
@@ -64,7 +73,13 @@
   --muted: #8a8a90;
   --x-fg: #f6f5f3;    /* (on the dark page: the color it should look, plus the page's own color) */
   --x-muted: #94949c;
-  --x-hot: #ff660c;   /* (the page's color plus the orange; red can't go past ff, so it shows a hair darker: f55c00) */
+  --blue: #4d8dff;     /* (lighter than on white, and so is the green, to glow the same against black) */
+  --yellow: #ffd23f;
+  --green: #3ecf6e;
+  --x-orange: #ff660c; /* (the page's color plus the orange; red can't go past ff, so it shows a hair darker: f55c00) */
+  --x-blue: #5797ff;
+  --x-yellow: #ffdc4b;
+  --x-green: #48d97a;
   --next-mode: #ffd23f;   /* sunny yellow: a click brings the light back */
   --x-next-mode: #ffdc4b; /* (the page's color plus the yellow; red tops out again: it shows f5d23f) */
   --accent: #f1efe9;
@@ -74,11 +89,21 @@
 }
 /* Wide-color screens (every recent Mac and iPhone) do the "difference" blending in their own, wider
    colors, not in the plain web colors (sRGB) the hex codes above are written in. For greys that
-   makes no difference, but the orange's partner has to be worked out in the screen's colors too
+   makes no difference, but each color's partner has to be worked out in the screen's colors too
    (display-p3), or the orange comes out brown. These are the same sums, done in those colors. */
 @media (color-gamut: p3) {
-  :root { --x-hot: color(display-p3 0.0732 0.5946 0.8288); }
-  :root[data-theme="dark"] { --x-hot: color(display-p3 0.9660 0.4446 0.2176); }
+  :root {
+    --x-orange: color(display-p3 0.0732 0.5946 0.8288);
+    --x-blue: color(display-p3 0.7868 0.5864 0.0354);
+    --x-yellow: color(display-p3 0.2428 0.4074 0.8044);
+    --x-green: color(display-p3 0.7103 0.3780 0.6526);
+  }
+  :root[data-theme="dark"] {
+    --x-orange: color(display-p3 0.9660 0.4446 0.2176);
+    --x-blue: color(display-p3 0.4021 0.5860 1.0000);
+    --x-yellow: color(display-p3 1.0000 0.8694 0.4104);
+    --x-green: color(display-p3 0.4633 0.8398 0.5172);
+  }
   :root { --x-next-mode: color(display-p3 0.5298 0.6118 0.1879); }
   :root[data-theme="dark"] { --x-next-mode: color(display-p3 1.0000 0.8694 0.4104); }
 }
@@ -1519,10 +1544,10 @@ html.case-open::-webkit-scrollbar { display: none; }
   color: var(--fg);
   transition: color 0.25s;
 }
-/* point at a link and it turns orange; the others stay as they are. Only with a mouse: on a touch
-   screen a tapped link would stay orange. */
+/* point at a link and it turns its own color (--own, set on each link from MENU in shared.js); the
+   others stay as they are. Only with a mouse: on a touch screen a tapped link would stay colored. */
 @media (hover: hover) {
-  .name-menu a:hover { color: var(--hot); }
+  .name-menu a:hover { color: var(--own); }
 }
 /* on a touch screen the links get a finger-sized tap area (44px tall) without moving anything */
 @media (pointer: coarse) {
@@ -1608,7 +1633,7 @@ html.case-open::-webkit-scrollbar { display: none; }
     color: var(--fg);
     -webkit-tap-highlight-color: transparent;
   }
-  .menu-drop a:active { color: var(--hot); }
+  .menu-drop a:active { color: var(--own); }
   .menu-drop a[aria-current="page"] { font-weight: 700; }
   /* the links rise in one after another as it opens (the same rise as the page's own) */
   .menu-open .menu-drop li { animation: rise 0.5s var(--ease) both; animation-delay: calc(0.1s + var(--i) * 0.05s); }
@@ -1715,7 +1740,10 @@ html.case-open::-webkit-scrollbar { display: none; }
 .site-footer {
   --fg: var(--x-fg);
   --muted: var(--x-muted);
-  --hot: var(--x-hot);
+  --orange: var(--x-orange);
+  --blue: var(--x-blue);
+  --yellow: var(--x-yellow);
+  --green: var(--x-green);
   --next-mode: var(--x-next-mode);
   mix-blend-mode: difference;
   z-index: 51;
@@ -1827,8 +1855,8 @@ html.case-open::-webkit-scrollbar { display: none; }
 
 /* ---------- The lab (lab.html, lab.js) ----------
    The drops are ink, drawn on the canvas behind the page like the home page's orbs. What's here is
-   what goes on top: an invisible button over each drop with its name under it, and the panel that
-   comes up once a drop has swollen open. lab.js sizes and moves the buttons. */
+   what goes on top: an invisible button over each drop, its name (only while you point at it), and the
+   panel that comes up once a drop has swollen open. lab.js sizes and moves the buttons. */
 .lab { overflow: hidden; } /* (one screen, nothing to scroll to) */
 .drop {
   position: fixed;
@@ -1848,21 +1876,30 @@ html.case-open::-webkit-scrollbar { display: none; }
   -webkit-tap-highlight-color: transparent;
   transition: opacity 0.35s;
 }
-.drop:focus-visible { outline: 2px solid var(--hot); outline-offset: 5px; }
+.drop:focus-visible { outline: 2px solid var(--orange); outline-offset: 5px; }
+/* The name rises in under the drop you're pointing at, like the projects' names on the home page
+   (.orb-caption). It's see-through the rest of the time, not removed, so a screen reader still reads it. */
 .drop span {
   position: absolute;
-  top: calc(100% + 13px); /* (clear of the drop at its widest: it swells a little when you point at it) */
+  top: calc(108% + 12px); /* (the drop swells and wobbles past its button, more so the bigger it is: hence the %) */
   left: 50%;
-  translate: -50% 0;
+  translate: -50% -4px;
   white-space: nowrap;
   font-family: var(--font-ui);
   font-size: var(--caps);
-  letter-spacing: var(--track);
+  font-weight: 500;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--muted);
-  transition: color 0.2s;
+  pointer-events: none; /* (while it's invisible, the space under a drop shouldn't react to the mouse) */
+  opacity: 0;
+  transition: opacity 0.25s ease, translate 0.35s var(--ease);
 }
-@media (hover: hover) { .drop:hover span { color: var(--fg); } }
+.drop.is-held span,
+.drop:focus-visible span { opacity: 1; translate: -50% 0; }
+@media (hover: hover) { .drop:hover span { opacity: 1; translate: -50% 0; } }
+/* a touch screen can't point, so a finger held on a drop counts (is-held, set by lab.js). The name goes
+   above the drop there: below it would be under your finger. */
+@media (hover: none) { .drop span { top: auto; bottom: calc(108% + 12px); } }
 .lab-open .drop { opacity: 0; }
 /* (no WebGL: the drops and the panel are plain shapes) */
 .no-ink .lab-panel { background: var(--accent); }

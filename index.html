@@ -23,7 +23,7 @@
 <link rel="icon" href="favicon.ico?v=10" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="favicon.svg?v=10">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=9">
-<link rel="stylesheet" href="style.css?v=20261494">
+<link rel="stylesheet" href="style.css?v=20261498">
 <script>try{localStorage.removeItem("theme");var t=sessionStorage.getItem("theme")}catch(e){}if(t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches)document.documentElement.dataset.theme="dark"</script>
 <script>try{if(/[?&]intro\b/.test(location.search)||(!sessionStorage.getItem("introSeen")&&!matchMedia("(prefers-reduced-motion: reduce)").matches))document.documentElement.classList.add("intro-pending")}catch(e){}</script>
 </head>
@@ -35,8 +35,9 @@
 </header>
 
 <main class="landing-main">
-  <!-- this page is the projects: script.js puts the orb in this slot, and the projects divide off it as
-       the page opens. They're written in script.js (PROJECTS, near the top): name, year, one line. -->
+  <!-- this page is the projects: script.js puts the orb in this slot, and the projects divide off it:
+       by themselves when the site is opened, on a tap when you come from another page.
+       They're written in script.js (PROJECTS, near the top): name, year, one line. -->
   <span class="orb-slot"></span>
 </main>
 
@@ -44,7 +45,7 @@
 <!-- the sign-off every page ends on: on the other pages it's in the footer, here it sits under the clock -->
 <footer class="sign-off"><span class="sign" aria-hidden="true"></span>&copy; <span data-year></span> Michael Ottiger</footer>
 
-<script src="shared.js?v=20261494"></script>
-<script src="script.js?v=20261494"></script>
+<script src="shared.js?v=20261498"></script>
+<script src="script.js?v=20261498"></script>
 </body>
 </html>

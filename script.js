@@ -850,8 +850,8 @@ function goTo(i) {
   if (o) rotate(Math.sign(o));
 }
 // HOME PAGE: the projects come straight out of the orb onto the ring, with the one you looked at last
-// (or the first) at the front and its details showing. It happens by itself as the page opens (see
-// OPENING ON THE PROJECTS), and on a tap on the orb if you've put them away since. There's no picking from
+// (or the first) at the front and its details showing. It happens by itself when the site is opened (see
+// OPENING ON THE PROJECTS), and on a tap on the orb the rest of the time. There's no picking from
 // scattered orbs first: the ring already shows them all and turns to any of them. (The scattered
 // orbs are still how the small floating orb on the reading pages opens: a corner has no room for
 // a ring.) Underneath it's set up just as if that project had been dragged in and swallowed.
@@ -2025,11 +2025,12 @@ if (playIntro) {
 }
 
 // =====================================================================
-// OPENING ON THE PROJECTS: the home page is the projects page. It opens as one orb, and a moment later
-// the projects divide off it by themselves: on your first visit once the intro's drop has landed and
-// become the orb, and after that as soon as the page has faded in.
+// OPENING ON THE PROJECTS: the home page is the projects page. When it's where you open the site, it
+// starts as one orb, and the projects divide off it by themselves once the intro's drop has landed and
+// become the orb (or as soon as the page has faded in, if you've refreshed it).
+// Coming here from another page they stay together, as one orb, until you tap it.
 // "projects" in the menu leads here too. When you're already here there's no page to go to, so it
-// just makes sure the projects are out: it brings them back if you've put them away.
+// brings the projects out, if they aren't already.
 // =====================================================================
 function showProjects() {
   if (ex.on) collapse();              // (a project is open: fold it back among the others)
@@ -2038,8 +2039,11 @@ function showProjects() {
   else setOpen(true);                 // (no WebGL for the ring: the orbs just spread out)
 }
 if (inline) {
-  // (docked >= 0: someone quick has already tapped the orb, so leave it as they have it)
-  setTimeout(() => { if (docked < 0) showProjects(); }, reduceMotion ? 0 : playIntro ? 250 + 1650 : 400);
+  // (openingSite is in shared.js. frameElement: in the lab, where each version of the page shows itself opening)
+  if (openingSite || window.frameElement) {
+    // (docked >= 0: someone quick has already tapped the orb, so leave it as they have it)
+    setTimeout(() => { if (docked < 0) showProjects(); }, reduceMotion ? 0 : playIntro ? 250 + 1650 : 400);
+  }
   // (heard on the window in the capture phase, so before the phone's menu, which keeps its own taps to itself)
   addEventListener("click", (e) => {
     const a = e.target instanceof Element && e.target.closest(".name-menu a, .menu-drop a");
