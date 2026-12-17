@@ -888,19 +888,24 @@ const openingSite = (() => {
 // =====================================================================
 // NAME MENU: the pages sit permanently beside your name (on a phone they're in a dropdown instead:
 // see PHONE MENU below). Edit MENU to change the links.
-// color: what it turns when you point at it: orange, blue, yellow or green (mixed at the top of style.css)
+// color: what it turns when you point at it: orange, blue, green or pink (mixed at the top of style.css)
 // =====================================================================
 const MENU = [
   { label: "about", href: "about.html", color: "orange" },
   { label: "projects", href: "index.html", color: "blue" }, // (the home page is the projects: see OPENING ON THE PROJECTS in script.js)
-  { label: "the lab", href: "lab.html", color: "yellow" },
-  { label: "contact", href: "contact.html", color: "green" },
+  { label: "the lab", href: "lab.html", color: "green" },
+  { label: "contact", href: "contact.html", color: "pink" },
 ];
 
 (function buildNameMenu() {
   const onLanding = document.body.classList.contains("landing");
   const nameEl = document.querySelector(".landing-name") || document.querySelector(".masthead");
   if (!nameEl) return;
+
+  // your name, where it's the link home, takes the color of the page you're on when you point at it
+  // (a project's page has no color of its own, so it takes "projects"'s)
+  const page = MENU.find((m) => m.href === here) || MENU.find((m) => m.href === document.body.dataset.section);
+  if (page) nameEl.style.setProperty("--own", `var(--${page.color})`);
 
   // a row across the top: your name on the left (the link home), the page links on the right.
   // On inner pages it moves out of the narrow text column so it spans the page like the home page's.

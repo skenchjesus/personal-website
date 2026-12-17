@@ -1,7 +1,7 @@
 /* Quiet, airy, flat.
    Modest type, one shared frame, generous space, no borders.
    Black + white. Color only shows when you point at something: each page link has its own (orange,
-   blue, yellow, green), and the light/dark dot has two, yellow and purple. */
+   blue, green, pink), and the light/dark dot has two, yellow and purple. */
 
 /* Light mode: black ink on white. Dark mode (below): white ink on black. */
 :root {
@@ -12,18 +12,17 @@
      each is white minus the color it should look on the page, so the page subtracts back to it */
   --x-fg: #eeeeee;
   --x-muted: #8f8f8f;
-  /* the page links' colors, when you point at one. Which link gets which is in MENU, in shared.js.
-     The yellow is a deep gold here: a bright one would all but vanish on white (it's bright in dark mode) */
+  /* the page links' colors, when you point at one. Which link gets which is in MENU, in shared.js. */
   --orange: #ff5c00;
   --blue: #1f6bff;
-  --yellow: #c99500;
   --green: #12a150;
+  --pink: #f0369a;
   /* ...their inverting versions (white minus the color, so it looks right on the page; wide-color
      screens get their own below the dark colors) */
   --x-orange: #00a3ff;
   --x-blue: #e09400;
-  --x-yellow: #366aff;
   --x-green: #ed5eaf;
+  --x-pink: #0fc965;
   /* the light/dark dot, pointed at: the color of the mode a click takes you to. Here (light) that's
      dark mode, so a sleepy dusk purple; in dark mode, a sunny yellow (below). So each only ever shows
      on the page it stands out from: yellow would all but vanish on white. */
@@ -53,6 +52,11 @@
   /* except the menu (about / projects / contact), the sections' titles (.label) and the tool pills
      (.pebbles), which are set nearly tight, picked with the tuning panel's slider (?tune on the home page) */
   --nav-track: 0.015em;
+  /* the menu's words are drawn 10% heavier than the font's own weights. There's no such weight to ask
+     for (the next one up from Medium is Bold, 26% heavier), so each letter gets a hairline outline in
+     its own color. A stem is 0.125em thick in Medium and 0.157em in Bold, so a tenth of that: */
+  --nav-heft: 0.0125em;
+  --nav-heft-bold: 0.0157em; /* (the page you're on) */
   /* corners: small things (photos, cards) and big things (the expanded panel, an open photo) */
   --r-sm: 14px;
   --r-lg: 24px;
@@ -73,13 +77,13 @@
   --muted: #8a8a90;
   --x-fg: #f6f5f3;    /* (on the dark page: the color it should look, plus the page's own color) */
   --x-muted: #94949c;
-  --blue: #4d8dff;     /* (lighter than on white, and so is the green, to glow the same against black) */
-  --yellow: #ffd23f;
+  --blue: #4d8dff;     /* (lighter than on white, and so are the green and pink, to glow the same against black) */
   --green: #3ecf6e;
+  --pink: #ff74b8;
   --x-orange: #ff660c; /* (the page's color plus the orange; red can't go past ff, so it shows a hair darker: f55c00) */
   --x-blue: #5797ff;
-  --x-yellow: #ffdc4b;
   --x-green: #48d97a;
+  --x-pink: #ff7ec4;   /* (red tops out here too: it shows f574b8) */
   --next-mode: #ffd23f;   /* sunny yellow: a click brings the light back */
   --x-next-mode: #ffdc4b; /* (the page's color plus the yellow; red tops out again: it shows f5d23f) */
   --accent: #f1efe9;
@@ -95,14 +99,14 @@
   :root {
     --x-orange: color(display-p3 0.0732 0.5946 0.8288);
     --x-blue: color(display-p3 0.7868 0.5864 0.0354);
-    --x-yellow: color(display-p3 0.2428 0.4074 0.8044);
     --x-green: color(display-p3 0.7103 0.3780 0.6526);
+    --x-pink: color(display-p3 0.1332 0.7181 0.4058);
   }
   :root[data-theme="dark"] {
     --x-orange: color(display-p3 0.9660 0.4446 0.2176);
     --x-blue: color(display-p3 0.4021 0.5860 1.0000);
-    --x-yellow: color(display-p3 1.0000 0.8694 0.4104);
     --x-green: color(display-p3 0.4633 0.8398 0.5172);
+    --x-pink: color(display-p3 0.9718 0.5260 0.7590);
   }
   :root { --x-next-mode: color(display-p3 0.5298 0.6118 0.1879); }
   :root[data-theme="dark"] { --x-next-mode: color(display-p3 1.0000 0.8694 0.4104); }
@@ -1482,10 +1486,14 @@ html.case-open::-webkit-scrollbar { display: none; }
 .case-open .landing-banner { z-index: 57; }
 .masthead { font-family: inherit; }
 
-/* Your name is the way home on every other page (.masthead). On the home page it's just your name
-   (.name-link, not a link at all), so the pointer stays the normal arrow over it, not the pointing
-   hand a link gets. */
+/* Your name is the way home on every other page (.masthead, or a link with .name-link in the lab). On the
+   home page it's just your name (a .name-link that isn't a link), so the pointer stays the normal arrow
+   over it, not the pointing hand a link gets. */
 .name-link { display: inline-block; color: inherit; text-decoration: none; cursor: default; }
+a.name-link { cursor: pointer; }
+/* the drawing is only 17px tall, so the link reaches a little past it all round: easier to hit */
+a.name-link, .masthead { position: relative; }
+a.name-link::after, .masthead::after { content: ""; position: absolute; inset: -14px -10px; }
 /* Both are boxes exactly the drawing's height (not a line of text, which is taller and sits the drawing
    on its baseline), so the header row is the same height on every page, and your name in the same
    place, even on a phone, where there are no page links beside it to set the row's height. */
@@ -1519,10 +1527,16 @@ html.case-open::-webkit-scrollbar { display: none; }
 /* letter height for your name */
 .name-link,
 .masthead { --cap: 0.76rem; }
-/* hovering your name grows it a little, as a hint that it takes you home (inner pages only) */
-.masthead { transform-origin: center; transition: transform 0.35s var(--ease); }
+/* Point at your name (every page but home, where it isn't a link) and it turns the page's own color, the
+   same way the menu's links do. --own is that color, set by shared.js: the one the page has in the menu.
+   (The drawing is filled with the text color, so changing the link's color changes the drawing.) */
+a.name-link, .masthead { transition: color 0.25s; }
 @media (hover: hover) {
-  .masthead:hover { transform: scale(1.05); }
+  a.name-link:hover, .masthead:hover { color: var(--own); }
+}
+/* (a touch screen can't point, so there it's while you're tapping, like the phone menu's links) */
+@media (hover: none) {
+  a.name-link:active, .masthead:active { color: var(--own); }
 }
 
 .name-menu ul {
@@ -1535,8 +1549,10 @@ html.case-open::-webkit-scrollbar { display: none; }
 }
 .name-menu a {
   /* Medium. (Helvetica Neue comes in fixed steps: Bold is 700 and the next one lighter is Medium,
-     500. Anything in between gets rounded to one of the two, and browsers don't agree which.) */
+     500. Anything in between gets rounded to one of the two, and browsers don't agree which. So the
+     last bit of weight is an outline: see --nav-heft at the top.) */
   font-weight: 500;
+  -webkit-text-stroke: var(--nav-heft) currentColor; /* (every browser knows it by this old name) */
   font-size: var(--caps);
   letter-spacing: var(--nav-track); /* (nearly tight: see --nav-track at the top) */
   text-transform: uppercase;
@@ -1555,7 +1571,7 @@ html.case-open::-webkit-scrollbar { display: none; }
 }
 
 /* the page you're on is in bold (the others are medium) */
-.name-menu a[aria-current="page"] { font-weight: 700; }
+.name-menu a[aria-current="page"] { font-weight: 700; -webkit-text-stroke-width: var(--nav-heft-bold); }
 
 /* ---------- Phone menu (shared.js: PHONE MENU) ----------
    On a phone the row of links is swapped for the usual three-line button at the right of the
@@ -1626,6 +1642,7 @@ html.case-open::-webkit-scrollbar { display: none; }
     display: block;
     padding: 0.85rem 0;
     font-weight: 500;
+    -webkit-text-stroke: var(--nav-heft) currentColor;
     font-size: 0.72rem;
     letter-spacing: var(--nav-track); /* (the same as the laptop's menu, above) */
     text-transform: uppercase;
@@ -1634,7 +1651,7 @@ html.case-open::-webkit-scrollbar { display: none; }
     -webkit-tap-highlight-color: transparent;
   }
   .menu-drop a:active { color: var(--own); }
-  .menu-drop a[aria-current="page"] { font-weight: 700; }
+  .menu-drop a[aria-current="page"] { font-weight: 700; -webkit-text-stroke-width: var(--nav-heft-bold); }
   /* the links rise in one after another as it opens (the same rise as the page's own) */
   .menu-open .menu-drop li { animation: rise 0.5s var(--ease) both; animation-delay: calc(0.1s + var(--i) * 0.05s); }
 
@@ -1742,8 +1759,8 @@ html.case-open::-webkit-scrollbar { display: none; }
   --muted: var(--x-muted);
   --orange: var(--x-orange);
   --blue: var(--x-blue);
-  --yellow: var(--x-yellow);
   --green: var(--x-green);
+  --pink: var(--x-pink);
   --next-mode: var(--x-next-mode);
   mix-blend-mode: difference;
   z-index: 51;
@@ -1788,6 +1805,15 @@ html.case-open::-webkit-scrollbar { display: none; }
    while the header stays put. (Browsers without this just load the page as usual.) ---------- */
 @view-transition { navigation: auto; }
 .name-row { view-transition-name: header; }
+/* While one page turns into the next, the browser shows pictures of the two pages, not the pages. The
+   header's text is written in inverted colors that the "difference" blending turns back into the real
+   ones (see "Text the ink can pass under"), and its picture has to be blended too, or the inverted
+   colors show: click your name on the about page and the orange flashed its opposite, blue. Safari
+   doesn't carry the blending over to the picture, so it's said outright here. And blending needs
+   something solid to subtract from, but both pages are see-through halfway through the fade: the page
+   color behind them fills that in. */
+::view-transition { background: var(--bg); }
+::view-transition-group(header) { mix-blend-mode: difference; }
 ::view-transition-old(root) { animation: vt-out 0.28s cubic-bezier(0.4, 0, 1, 1) both; }
 ::view-transition-new(root) { animation: vt-in 0.5s cubic-bezier(0, 0, 0.2, 1) 0.05s both; }
 /* From the home page's preview to the project's own page, the panel (or the lead picture) doesn't
