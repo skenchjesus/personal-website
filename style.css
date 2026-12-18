@@ -1720,7 +1720,7 @@ a.name-link, .masthead { transition: color 0.25s; }
   font-family: var(--font-ui);
   font-size: var(--caps);
   font-weight: 500;        /* (600 read as bold at this size, especially light-on-dark) */
-  letter-spacing: 0.08em;  /* half the usual capitals spacing, so the name holds together under its orb */
+  letter-spacing: var(--nav-track); /* (nearly tight, the same as the menu's: see --nav-track at the top) */
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--fg);
@@ -1911,7 +1911,7 @@ a.name-link, .masthead { transition: color 0.25s; }
   font-family: var(--font-ui);
   font-size: var(--caps);
   font-weight: 500;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--nav-track); /* (the same as the menu's and the project orbs' names) */
   text-transform: uppercase;
   pointer-events: none; /* (while it's invisible, the space under a drop shouldn't react to the mouse) */
   opacity: 0;
