@@ -10,7 +10,7 @@ drawn from the same numbers. Earlier versions are in logo/earlier.)
 It writes, in the site folder:
 
   images/mark.svg       the footer stamp: just the logo (style.css: .sign)
-  favicon.svg           the tab icon: the logo on a square tile, light when the browser is in dark mode
+  favicon.svg           the tab icon: the logo cut out of an orange square tile
   favicon.ico           16, 32 and 48 px pictures of it, for browsers that don't take the SVG
   favicon-32.png        a 32 px picture
   apple-touch-icon.png  180 px, for an iPhone home screen (iOS rounds its corners itself)
@@ -28,7 +28,8 @@ from PIL import Image
 
 INK = "#0a0a0c"        # the site's ink (--accent in style.css)
 PAPER = "#ffffff"
-INK_DARK = "#ecebe7"   # the tile in the browser's dark mode
+TILE = "#ff5c00"       # the icons' tile: the site's original orange. It reads on light and dark tabs alike,
+                       # so (unlike the old black tile) it doesn't change with the browser's dark mode
 
 ROUND = 0.25        # the corners' radius, in units
 
@@ -152,7 +153,7 @@ def coverage(points, px, size, rows=16):
     return out / rows
 
 
-def picture(px, ink=INK, paper=PAPER, background=None):
+def picture(px, ink=TILE, paper=PAPER, background=None):
     """The icon px wide: a tile with the logo on it."""
     place = ICONS[px]
     x, y, r = ring(**place)
@@ -176,7 +177,7 @@ def main():
                 f'<path fill-rule="evenodd" fill="{INK}" d="{logo_path(unit=100)}"/></svg>\n')
 
     # the tab icon: the 32 px one as a vector, so it's exact on a high-resolution screen too
-    style = f".t{{fill:{INK}}}.m{{fill:{PAPER}}}@media (prefers-color-scheme:dark){{.t{{fill:{INK_DARK}}}.m{{fill:{INK}}}}}"
+    style = f".t{{fill:{TILE}}}.m{{fill:{PAPER}}}"
     with open("favicon.svg", "w") as f:
         f.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><style>{style}</style>'
                 f'<path class="t" d="{path(box_outline(32, 32, ICONS[32]["corner"]))}"/>'
@@ -186,7 +187,7 @@ def main():
     icons = {px: picture(px) for px in (16, 32, 48)}
     icons[48].save("favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)], append_images=[icons[16], icons[32]])
     icons[32].save("favicon-32.png")
-    picture(180, background=INK).convert("RGB").save("apple-touch-icon.png")
+    picture(180, background=TILE).convert("RGB").save("apple-touch-icon.png")
     print("made images/mark.svg, favicon.svg, favicon.ico, favicon-32.png, apple-touch-icon.png")
 
 
