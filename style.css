@@ -52,11 +52,6 @@
   /* except the menu (about / projects / contact), the sections' titles (.label) and the tool pills
      (.pebbles), which are set nearly tight, picked with the tuning panel's slider (?tune on the home page) */
   --nav-track: 0.015em;
-  /* the menu's words are drawn 10% heavier than the font's own weights. There's no such weight to ask
-     for (the next one up from Medium is Bold, 26% heavier), so each letter gets a hairline outline in
-     its own color. A stem is 0.125em thick in Medium and 0.157em in Bold, so a tenth of that: */
-  --nav-heft: 0.0125em;
-  --nav-heft-bold: 0.0157em; /* (the page you're on) */
   /* corners: small things (photos, cards) and big things (the expanded panel, an open photo) */
   --r-sm: 14px;
   --r-lg: 24px;
@@ -1549,10 +1544,8 @@ a.name-link, .masthead { transition: color 0.25s; }
 }
 .name-menu a {
   /* Medium. (Helvetica Neue comes in fixed steps: Bold is 700 and the next one lighter is Medium,
-     500. Anything in between gets rounded to one of the two, and browsers don't agree which. So the
-     last bit of weight is an outline: see --nav-heft at the top.) */
+     500. Anything in between gets rounded to one of the two, and browsers don't agree which.) */
   font-weight: 500;
-  -webkit-text-stroke: var(--nav-heft) currentColor; /* (every browser knows it by this old name) */
   font-size: var(--caps);
   letter-spacing: var(--nav-track); /* (nearly tight: see --nav-track at the top) */
   text-transform: uppercase;
@@ -1571,7 +1564,7 @@ a.name-link, .masthead { transition: color 0.25s; }
 }
 
 /* the page you're on is in bold (the others are medium) */
-.name-menu a[aria-current="page"] { font-weight: 700; -webkit-text-stroke-width: var(--nav-heft-bold); }
+.name-menu a[aria-current="page"] { font-weight: 700; }
 
 /* ---------- Phone menu (shared.js: PHONE MENU) ----------
    On a phone the row of links is swapped for the usual three-line button at the right of the
@@ -1642,7 +1635,6 @@ a.name-link, .masthead { transition: color 0.25s; }
     display: block;
     padding: 0.85rem 0;
     font-weight: 500;
-    -webkit-text-stroke: var(--nav-heft) currentColor;
     font-size: 0.72rem;
     letter-spacing: var(--nav-track); /* (the same as the laptop's menu, above) */
     text-transform: uppercase;
@@ -1651,7 +1643,7 @@ a.name-link, .masthead { transition: color 0.25s; }
     -webkit-tap-highlight-color: transparent;
   }
   .menu-drop a:active { color: var(--own); }
-  .menu-drop a[aria-current="page"] { font-weight: 700; -webkit-text-stroke-width: var(--nav-heft-bold); }
+  .menu-drop a[aria-current="page"] { font-weight: 700; }
   /* the links rise in one after another as it opens (the same rise as the page's own) */
   .menu-open .menu-drop li { animation: rise 0.5s var(--ease) both; animation-delay: calc(0.1s + var(--i) * 0.05s); }
 
