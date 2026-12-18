@@ -868,23 +868,6 @@ const smoothstep = (a, b, v) => {
 
 const here = location.pathname.split("/").pop() || "index.html";
 
-// Is the site being opened, or did you get here from another of its pages? Every page leaves a note for
-// the visit (sessionStorage: this tab, from page to page), so no note yet means this is the first page.
-// Refreshing counts as opening it again, and so does following a link from some other website.
-// (script.js uses this: see OPENING ON THE PROJECTS)
-const openingSite = (() => {
-  let first = true;
-  try {
-    first = !sessionStorage.getItem("been");
-    sessionStorage.setItem("been", "1");
-  } catch (e) {}
-  const [nav] = performance.getEntriesByType("navigation");
-  const how = nav ? nav.type : "navigate"; // "navigate" (a link, or a typed address), "reload" or "back_forward"
-  const from = document.referrer;          // the page whose link you followed ("" if there wasn't one)
-  const fromElsewhere = from !== "" && new URL(from).origin !== location.origin;
-  return first || how === "reload" || (how === "navigate" && fromElsewhere);
-})();
-
 // =====================================================================
 // NAME MENU: the pages sit permanently beside your name (on a phone they're in a dropdown instead:
 // see PHONE MENU below). Edit MENU to change the links.

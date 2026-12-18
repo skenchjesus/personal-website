@@ -2025,10 +2025,8 @@ if (playIntro) {
 }
 
 // =====================================================================
-// OPENING ON THE PROJECTS: the home page is the projects page. When it's where you open the site, it
-// starts as one orb, and the projects divide off it by themselves once the intro's drop has landed and
-// become the orb (or as soon as the page has faded in, if you've refreshed it).
-// Coming here from another page they stay together, as one orb, until you tap it.
+// OPENING ON THE PROJECTS: the home page is the projects page. It always opens on one orb, and the
+// projects stay inside it until you tap it: opening the site, refreshing, or coming from another page.
 // "projects" in the menu leads here too. When you're already here there's no page to go to, so it
 // brings the projects out, if they aren't already.
 // =====================================================================
@@ -2039,11 +2037,6 @@ function showProjects() {
   else setOpen(true);                 // (no WebGL for the ring: the orbs just spread out)
 }
 if (inline) {
-  // (openingSite is in shared.js. frameElement: in the lab, where each version of the page shows itself opening)
-  if (openingSite || window.frameElement) {
-    // (docked >= 0: someone quick has already tapped the orb, so leave it as they have it)
-    setTimeout(() => { if (docked < 0) showProjects(); }, reduceMotion ? 0 : playIntro ? 250 + 1650 : 400);
-  }
   // (heard on the window in the capture phase, so before the phone's menu, which keeps its own taps to itself)
   addEventListener("click", (e) => {
     const a = e.target instanceof Element && e.target.closest(".name-menu a, .menu-drop a");
