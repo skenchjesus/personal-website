@@ -1,7 +1,7 @@
 /* Quiet, airy, flat.
    Modest type, one shared frame, generous space, no borders.
    Black + white. Color only shows when you point at something: each page link has its own (orange,
-   blue, green, pink), and the light/dark dot has two, yellow and purple. */
+   blue, green, red), and the light/dark dot has two, yellow and purple. */
 
 /* Light mode: black ink on white. Dark mode (below): white ink on black. */
 :root {
@@ -12,22 +12,26 @@
      each is white minus the color it should look on the page, so the page subtracts back to it */
   --x-fg: #eeeeee;
   --x-muted: #8f8f8f;
-  /* the page links' colors, when you point at one. Which link gets which is in MENU, in shared.js. */
-  --orange: #ff5c00;
-  --blue: #1f6bff;
-  --green: #12a150;
-  --pink: #f0369a;
+  /* the page links' colors, when you point at one. Which link gets which is in MENU, in shared.js.
+     Industrial and a little washed out, like painted machinery: about half as strong as pure colors,
+     all four equally soft so they read as one family, except the orange, which stays close to the
+     site's original bright orange (ff5c00), only a little softer. The red leans brick, so the two
+     stay apart */
+  --orange: #e36927;
+  --blue: #4079ac;
+  --green: #468766;
+  --red: #ad4b48;
   /* ...their inverting versions (white minus the color, so it looks right on the page; wide-color
      screens get their own below the dark colors) */
-  --x-orange: #00a3ff;
-  --x-blue: #e09400;
-  --x-green: #ed5eaf;
-  --x-pink: #0fc965;
+  --x-orange: #1c96d8;
+  --x-blue: #bf8653;
+  --x-green: #b97899;
+  --x-red: #52b4b7;
   /* the light/dark dot, pointed at: the color of the mode a click takes you to. Here (light) that's
-     dark mode, so a sleepy dusk purple; in dark mode, a sunny yellow (below). So each only ever shows
+     dark mode, so a washed dusk violet; in dark mode, a washed straw yellow (below). So each only ever shows
      on the page it stands out from: yellow would all but vanish on white. */
-  --next-mode: #7c62d6;
-  --x-next-mode: #839d29; /* (white minus the purple, like --x-orange) */
+  --next-mode: #7466a7;   /* (washed out, like the page links' colors) */
+  --x-next-mode: #8b9958; /* (white minus the violet, like --x-orange) */
   --accent: #0a0a0c;    /* the ink: the color of the orb, cells and drops */
   --on-ink: #ffffff;     /* text that sits on the ink (the menu labels) */
   --photo-bg: #f4f4f4;   /* photo placeholders */
@@ -72,15 +76,16 @@
   --muted: #8a8a90;
   --x-fg: #f6f5f3;    /* (on the dark page: the color it should look, plus the page's own color) */
   --x-muted: #94949c;
-  --blue: #4d8dff;     /* (lighter than on white, and so are the green and pink, to glow the same against black) */
-  --green: #3ecf6e;
-  --pink: #ff74b8;
-  --x-orange: #ff660c; /* (the page's color plus the orange; red can't go past ff, so it shows a hair darker: f55c00) */
-  --x-blue: #5797ff;
-  --x-green: #48d97a;
-  --x-pink: #ff7ec4;   /* (red tops out here too: it shows f574b8) */
-  --next-mode: #ffd23f;   /* sunny yellow: a click brings the light back */
-  --x-next-mode: #ffdc4b; /* (the page's color plus the yellow; red tops out again: it shows f5d23f) */
+  --orange: #f8884d;  /* (all four lighter than on white, to show the same against black) */
+  --blue: #77aadb;
+  --green: #7ab896;
+  --red: #d87876;
+  --x-orange: #ff9259;  /* (the page color plus the color) */
+  --x-blue: #81b4e7;
+  --x-green: #84c2a2;
+  --x-red: #e28282;
+  --next-mode: #e8cf83;   /* a washed straw yellow: a click brings the light back */
+  --x-next-mode: #f2d98f; /* (the page's color plus the yellow) */
   --accent: #f1efe9;
   --on-ink: #0a0a0c;
   --photo-bg: #151518;
@@ -92,19 +97,19 @@
    (display-p3), or the orange comes out brown. These are the same sums, done in those colors. */
 @media (color-gamut: p3) {
   :root {
-    --x-orange: color(display-p3 0.0732 0.5946 0.8288);
-    --x-blue: color(display-p3 0.7868 0.5864 0.0354);
-    --x-green: color(display-p3 0.7103 0.3780 0.6526);
-    --x-pink: color(display-p3 0.1332 0.7181 0.4058);
+    --x-orange: color(display-p3 0.1695 0.5607 0.7739);
+    --x-blue: color(display-p3 0.6943 0.5309 0.3421);
+    --x-green: color(display-p3 0.6622 0.4767 0.5906);
+    --x-red: color(display-p3 0.3688 0.6831 0.7041);
   }
   :root[data-theme="dark"] {
-    --x-orange: color(display-p3 0.9660 0.4446 0.2176);
-    --x-blue: color(display-p3 0.4021 0.5860 1.0000);
-    --x-green: color(display-p3 0.4633 0.8398 0.5172);
-    --x-pink: color(display-p3 0.9718 0.5260 0.7590);
+    --x-orange: color(display-p3 0.9534 0.5948 0.3980);
+    --x-blue: color(display-p3 0.5489 0.7005 0.8883);
+    --x-green: color(display-p3 0.5715 0.7544 0.6440);
+    --x-red: color(display-p3 0.8358 0.5286 0.5198);
   }
-  :root { --x-next-mode: color(display-p3 0.5298 0.6118 0.1879); }
-  :root[data-theme="dark"] { --x-next-mode: color(display-p3 1.0000 0.8694 0.4104); }
+  :root { --x-next-mode: color(display-p3 0.5542 0.5980 0.3622); }
+  :root[data-theme="dark"] { --x-next-mode: color(display-p3 0.9326 0.8545 0.5986); }
 }
 
 * { box-sizing: border-box; }
@@ -1352,8 +1357,8 @@ html.case-open::-webkit-scrollbar { display: none; }
    It's as tall as the clock's capitals (0.72em of its font size, so it grows and shrinks with the
    text) and sits on the clock's baseline: in a corner of its own on the home page, a word's space
    before the time on the other pages. The color is the clock's own (currentColor); pointed at, it
-   takes on the color of the mode it would switch to (--next-mode, at the top): dusk purple in light
-   mode, sunny yellow in dark. Its invisible ::before reaches 9px further out on every side, so it's
+   takes on the color of the mode it would switch to (--next-mode, at the top): dusk violet in light
+   mode, straw yellow in dark. Its invisible ::before reaches 9px further out on every side, so it's
    easy to hit for all that it's tiny. */
 .theme-dot {
   position: relative;
@@ -1752,7 +1757,7 @@ a.name-link, .masthead { transition: color 0.25s; }
   --orange: var(--x-orange);
   --blue: var(--x-blue);
   --green: var(--x-green);
-  --pink: var(--x-pink);
+  --red: var(--x-red);
   --next-mode: var(--x-next-mode);
   mix-blend-mode: difference;
   z-index: 51;

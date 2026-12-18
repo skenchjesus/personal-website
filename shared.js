@@ -888,13 +888,13 @@ const openingSite = (() => {
 // =====================================================================
 // NAME MENU: the pages sit permanently beside your name (on a phone they're in a dropdown instead:
 // see PHONE MENU below). Edit MENU to change the links.
-// color: what it turns when you point at it: orange, blue, green or pink (mixed at the top of style.css)
+// color: what it turns when you point at it: orange, blue, green or red (mixed at the top of style.css)
 // =====================================================================
 const MENU = [
   { label: "about", href: "about.html", color: "orange" },
   { label: "projects", href: "index.html", color: "blue" }, // (the home page is the projects: see OPENING ON THE PROJECTS in script.js)
   { label: "the lab", href: "lab.html", color: "green" },
-  { label: "contact", href: "contact.html", color: "pink" },
+  { label: "contact", href: "contact.html", color: "red" },
 ];
 
 (function buildNameMenu() {
