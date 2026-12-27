@@ -871,13 +871,13 @@ const here = location.pathname.split("/").pop() || "index.html";
 // =====================================================================
 // NAME MENU: the pages sit permanently beside your name (on a phone they're in a dropdown instead:
 // see PHONE MENU below). Edit MENU to change the links.
-// color: what it turns when you point at it: orange, blue, green or red (mixed at the top of style.css)
+// color: what it turns when you point at it (mixed at the top of style.css: orange, for now, is the only one)
 // =====================================================================
 const MENU = [
   { label: "about", href: "about.html", color: "orange" },
-  { label: "projects", href: "index.html", color: "blue" }, // (the home page is the projects: see OPENING ON THE PROJECTS in script.js)
-  { label: "the lab", href: "lab.html", color: "green" },
-  { label: "contact", href: "contact.html", color: "red" },
+  { label: "projects", href: "index.html", color: "orange" }, // (the home page is the projects: see OPENING ON THE PROJECTS in script.js)
+  { label: "the lab", href: "lab.html", color: "orange" },
+  { label: "contact", href: "contact.html", color: "orange" },
 ];
 
 (function buildNameMenu() {
