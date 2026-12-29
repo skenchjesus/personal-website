@@ -572,11 +572,11 @@ p { margin: 0 0 1.25rem; max-width: 34em; }
 .sign {
   display: inline-block;
   height: 1.157em;
-  aspect-ratio: 8 / 4;
+  aspect-ratio: 7 / 4;
   margin-right: 0.75em;
   vertical-align: -0.22em;
   background: currentColor;
-  mask: url(images/mark.svg?v=5) center / contain no-repeat;
+  mask: url(images/mark.svg?v=6) center / contain no-repeat;
 }
 /* A page shorter than the window (Contact, on a big screen) would leave the footer partway up it.
    So a page with a footer is laid out as a column at least as tall as the window (100dvh: the

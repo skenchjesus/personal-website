@@ -295,8 +295,8 @@ const MARKS = [ // ratio: width / height. tall: its height in px (they're evened
   { src: "lab/logos/1.png", ratio: 423 / 194, tall: 62 },
   { src: "lab/logos/2.svg", ratio: 1, tall: 92 },
   { src: "lab/logos/3.svg", ratio: 620.5 / 370, tall: 78 },
-  { src: "lab/logos/4.svg", ratio: 700 / 400, tall: 68 },
-  { src: "images/mark.svg?v=5", ratio: 2, tall: 68 }, // (the one in use)
+  { src: "lab/logos/4.svg?v=2", ratio: 2, tall: 68 }, // (the M and O with an arm at its top left)
+  { src: "images/mark.svg?v=6", ratio: 700 / 400, tall: 68 }, // (the one in use: the same block it wore before the arm)
 ];
 function buildLogos(stage) {
   const list = make("ol", "lab-marks");

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Make the logo's files for the site: the footer stamp, and the tab and home-screen icons.
 
-The logo is your initials in one shape, on a grid 8 units wide and 4 tall. Every stroke is 1 unit and
-both spaces are 2 x 2. The first space opens at the bottom, which makes the M; the second is a circle,
-the O. An arm at the top left, the same size as the foot under the first space and pointing the other
-way, keeps it from reading as "no". (The files to use anywhere else, logo/mo.svg and the rest, are
-drawn from the same numbers. Earlier versions are in logo/earlier.)
+The logo is your initials in one block, on a grid 7 units wide and 4 tall. Every stroke is 1 unit and
+both spaces are 2 x 2. The first space opens at the bottom, which makes the block an M; the second is
+a circle, the O. (The files to use anywhere else, logo/mo.svg and the rest, are the same shape. The
+version with an arm at its top left, 8 units wide, is in logo/earlier/arm, and its site files in
+logo/earlier/site-arm.)
 
 It writes, in the site folder:
 
-  images/mark.svg       the footer stamp: just the logo (style.css: .sign)
-  favicon.svg           the tab icon: the logo cut out of an orange square tile
+  images/mark.svg       the footer stamp: just the block (style.css: .sign)
+  favicon.svg           the tab icon: the block cut out of an orange square tile
   favicon.ico           16, 32 and 48 px pictures of it, for browsers that don't take the SVG
   favicon-32.png        a 32 px picture
   apple-touch-icon.png  180 px, for an iPhone home screen (iOS rounds its corners itself)
@@ -31,45 +31,31 @@ PAPER = "#ffffff"
 TILE = "#ff5c00"       # the icons' tile: the site's original orange. It reads on light and dark tabs alike,
                        # so (unlike the old black tile) it doesn't change with the browser's dark mode
 
-ROUND = 0.25        # the corners' radius, in units
+# The logo, in units: the block's corners in order, clockwise from its top left, and the O
+WIDE, TALL = 7, 4
+BLOCK = [(0, 0), (7, 0), (7, 4), (3, 4), (3, 1), (1, 1), (1, 3), (2, 3), (2, 4), (0, 4)]
+ROUND = 0.25                 # the corners' radius
+O = dict(x=5, y=2, r=1)      # the circle's middle and radius
 
-# Each icon: how many pixels one unit is, where the logo's top left goes, and the tile's corner radius.
-# The O's side is heavier than the arm's, so the logo sits about 3% of the tile left of the middle (1 px
-# at 32), which puts its weight nearer the center.
-# At 16 px the whole logo would be exactly as wide as the tile, with no margin. So there the arm and the
-# foot are 1 px long instead of 2 and the first space 3 px wide instead of 4: still sharp, and it fits
+# Each icon: how many pixels one unit is, where the block's top left goes, and the tile's corner radius.
+# An odd number of pixels can't be split evenly, so at 32 and 48 the spare pixel goes on the right: the
+# O's side of the block is a touch heavier, and that puts its weight nearest the middle
 ICONS = {
-    16: dict(unit=2, x=1, y=4, corner=3, arm=1, space=3, foot=1),
-    32: dict(unit=3, x=3, y=10, corner=6),
-    48: dict(unit=4, x=7, y=16, corner=9),
-    180: dict(unit=16, x=20, y=58, corner=0.001),    # a full square
+    16: dict(unit=2, x=1, y=4, corner=3),
+    32: dict(unit=3, x=5, y=10, corner=6),
+    48: dict(unit=5, x=6, y=14, corner=9),
+    180: dict(unit=18, x=27, y=54, corner=0.001),    # a full square
 }
 
 
-def places(unit, x=0, arm=None, space=None, **_):
-    """The logo's upright edges from left to right: the stem's two sides, the first space's far side,
-    the O's two sides, and the right edge. Lengths left out are the grid's own: the arm 1 unit, the
-    space 2."""
-    stem = x + (unit if arm is None else arm)
-    gap = stem + unit
-    side = gap + (2 * unit if space is None else space)
-    return stem, gap, side, side + unit, side + 3 * unit, side + 4 * unit
+def block(unit, x=0, y=0, **_):
+    """The block's corners at this size and place. Each is (x, y, radius)."""
+    return [(x + a * unit, y + b * unit, ROUND * unit) for a, b in BLOCK]
 
 
-def block(unit, x=0, y=0, foot=None, **sizes):
-    """The logo's corners at this size and place, clockwise from its top left. Each is (x, y, radius)."""
-    stem, gap, side, _, _, right = places(unit, x, **sizes)
-    toe = gap + (unit if foot is None else foot)
-    under, feet, base = y + unit, y + 3 * unit, y + 4 * unit      # the bar's underside, the foot's top, the bottom
-    return [(a, b, ROUND * unit) for a, b in [
-        (x, y), (right, y), (right, base), (side, base), (side, under), (gap, under), (gap, feet),
-        (toe, feet), (toe, base), (stem, base), (stem, under), (x, under)]]
-
-
-def ring(unit, x=0, y=0, **sizes):
+def ring(unit, x=0, y=0, **_):
     """The O at this size and place: its middle and radius."""
-    near, far = places(unit, x, **sizes)[3:5]
-    return (near + far) / 2, y + 2 * unit, unit
+    return x + O["x"] * unit, y + O["y"] * unit, O["r"] * unit
 
 
 def box_outline(w, h, corner):
@@ -97,7 +83,7 @@ def path(corners):
 
 
 def logo_path(**place):
-    """The whole logo as one SVG path: its outline, then the O as two half circles. Filled evenodd, a shape
+    """The whole logo as one SVG path: the block, then the O as two half circles. Filled evenodd, a shape
     inside another is a hole in it, so the O is cut out and whatever is behind shows through."""
     x, y, r = ring(**place)
     half = f"A{fmt(r)} {fmt(r)} 0 1 0 "
@@ -171,9 +157,9 @@ def picture(px, ink=TILE, paper=PAPER, background=None):
 
 
 def main():
-    # the footer stamp: the logo alone, 100 to a unit, used as a stencil
+    # the footer stamp: the block alone, 100 to a unit, used as a stencil
     with open("images/mark.svg", "w") as f:
-        f.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400">'
+        f.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDE * 100} {TALL * 100}">'
                 f'<path fill-rule="evenodd" fill="{INK}" d="{logo_path(unit=100)}"/></svg>\n')
 
     # the tab icon: the 32 px one as a vector, so it's exact on a high-resolution screen too
