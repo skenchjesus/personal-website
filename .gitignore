@@ -1,2 +1,11 @@
 .DS_Store
 .claude/settings.local.json
+
+# Kept on this Mac only, never published: working mockups, sketches, and
+# handwriting that isn't on the site
+mockups/
+sketches/
+handwriting/moldable-objects.svg
+handwriting/nibble.svg
+handwriting/orangeball.svg
+handwriting/projects.svg
